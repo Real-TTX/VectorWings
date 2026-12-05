@@ -11,6 +11,6 @@
     <InformationalVersion Condition="'$(Channel)' == 'release'">$(Version)-$(BuildDate)</InformationalVersion>
     <InformationalVersion Condition="'$(Channel)' == 'nightly'">nightly-$(BuildNumber)-$(BuildDate)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <MatGameDefaultServer Condition="'$(MatGameDefaultServer)' == ''">https://games.matthix.de</MatGameDefaultServer>
+    <MatGameDefaultServer Condition="'$(MatGameDefaultServer)' == ''">https://games.rltx.de</MatGameDefaultServer>
   </PropertyGroup>
 </Project>
