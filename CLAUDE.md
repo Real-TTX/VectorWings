@@ -22,7 +22,7 @@ admin `/Admin/VectorWings`), as its own image (port 2776), and in the Windows ap
   `src/client/net/loopback.js`, a JS copy of the room rules – keep it in step with `Room.cs`.
 - Local stack: `docker compose -f compose.local.yml up -d --build` → http://localhost:2776/vectorwings/. Client-only changes:
   `npm run build && sh artifacts/deploy-client.sh` copies the bundle into the running container (artifacts/ is git-ignored).
-- Browser checks: Playwright with the installed Edge (`../TurboToys/tools/node_modules/playwright-core`). Scripts in artifacts/ (not committed):
+- Browser checks: Playwright's own headless shell (`../TurboToys/tools/node_modules/playwright-core`). Scripts in artifacts/ (not committed):
   `shot.mjs`, `play.mjs` (holds keys, series of screenshots + game state), `mp.mjs` (two guests online: Campaign/Battle/Timed), `perf.mjs`,
   `windows-check.mjs` (the published exe through CDP). Look at the screenshots.
 - Windows app: `dotnet publish src/VectorWings.App -c Release -r win-x64 -o artifacts/windows`; test with
