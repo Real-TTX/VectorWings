@@ -108,8 +108,10 @@ export class PilotSim {
             this.y += this.vy * dt;
             if (this.y > yMax) { this.y = Math.max(yMax, this.y - dt * 20); this.vy = Math.min(0, this.vy); }
             if (this.y < yMin) { this.y = yMin; this.vy = Math.max(0, this.vy); }
-            const target = this.boosting ? 10 : this.braking ? -8 : 0;
-            this.d += (target - this.d) * Math.min(1, dt * 1.9);
+            if (this.controlled) {
+                const target = input.formationD ?? (this.boosting ? 10 : this.braking ? -8 : 0);
+                this.d += (target - this.d) * Math.min(1, dt * 1.9);
+            }
         }
         this.yaw = this.vx / lat * .42;
         this.aimUp = this.vy / vert * .3;

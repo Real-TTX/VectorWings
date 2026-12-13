@@ -1,8 +1,9 @@
 // Mission 1 · Flusshafen: a turquoise river in a red sandstone canyon, green plateaus, stone arches and the harbour at the end.
 import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip, tree } from './common.js';
-import { fbm, noise2 } from '../render/kit.js';
+import { fbm, mix, noise2 } from '../render/kit.js';
+import { Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 
-const STRATA = ['#a9553a', '#c4683f', '#d9875a', '#b65f3e', '#e2a06d', '#c97a4c'];
+const STRATA = ['#583947', '#804545', '#a65344', '#c8684c', '#d47b58', '#e4a06a'];
 const GRASS = ['#6e9c45', '#7cab4f', '#5f8d3c'];
 
 export function riverWidth(s) {
@@ -14,24 +15,26 @@ function cliffBase(s, side) {
 }
 
 function cliffHeight(s, side) {
-    return 38 + fbm(s / 90, side * 5.7, 33) * 70;
+    return 24 + fbm(s / 100, side * 5.7, 33) * 44 + 9 * Math.sin(s / 87 + side * 2.2);
 }
 
 function profile(s, side) {
     const w = riverWidth(s), c = cliffBase(s, side), h = cliffHeight(s, side);
-    const j = (k, a) => (noise2(s / 9, k * 7.3 + side * 31, 5) - .5) * a;
+    const j = (k, a) => (noise2(s / 16, k * 7.3 + side * 31, 5) - .5) * a;
+    const ledge = 13 * (noise2(s / 42, side * 13, 36) - .5);
     return [
         [w - 3, -2.5], [w + 2 + j(1, 1.5), .3], [w + 8 + j(2, 2), 1.4], [c - 3 + j(3, 3), 2.2 + j(4, 1)],
-        [c + 3 + j(5, 3), h * .32 + j(6, 4)], [c + 7 + j(7, 3), h * .7 + j(8, 5)], [c + 11 + j(9, 2), h + j(10, 3)],
+        [c + ledge + j(5, 10), h * .33 + j(6, 7)], [c + ledge + 4 + j(7, 12), h * .72 + j(8, 8)],
+        [c + ledge + 8 + j(9, 10), h * .91 + j(10, 3)], [c + 12 + j(15, 5), h + j(16, 5)],
         [c + 26 + j(11, 6), h + 2 + j(12, 2)], [c + 70 + j(13, 10), h + 8 + j(14, 8)], [c + 160, h + 30]
     ].map(([x, y]) => [x * side, y]);
 }
 
-function color(y, flat) {
-    if (y < .9) return '#d8c08a';
-    if (flat > .8) return y > 6 ? GRASS[Math.floor(Math.abs(y * 7)) % 3] : '#86b85a';
-    if (flat > .55 && y > 6) return shade(GRASS[1], .85);
-    return STRATA[Math.floor(Math.abs(y) / 7) % STRATA.length];
+function color(y, flat, s, band) {
+    if (band < 2) return band === 0 ? '#b88659' : '#e5c08b';
+    if (band === 2 || band >= 7) return GRASS[Math.floor(Math.abs(y * 7)) % GRASS.length];
+    const stratum = band - 2;
+    return mix(STRATA[stratum], STRATA[stratum + 1], noise2(s / 35, y / 16, 21));
 }
 
 /** The inner edge of an arch at lateral x (relative to its centre). */
@@ -39,40 +42,47 @@ export function archInner(prop, x, s) {
     const half = Math.min(cliffBase(s, -1), cliffBase(s, 1)) + 2;
     const u = (x - prop.x) / half;
     if (Math.abs(u) >= 1) return 0;
-    return prop.y * Math.pow(1 - u * u, .42);
+    // Keep the entire playable corridor (including the wing span) unchanged.
+    // Outside it the buttresses flare down to meet the river banks.
+    const bank = Math.min(1, Math.max(0, (Math.abs(x) - 24) / 12));
+    return prop.y * Math.pow(1 - u * u, .42) * (1 - bank * bank);
 }
 
 function buildArch(geo, rail, prop) {
-    const s0 = prop.s - 7, s1 = prop.s + 7;
-    const half = Math.min(cliffBase(prop.s, -1), cliffBase(prop.s, 1)) + 2;
-    const steps = 22;
-    const inner = [], outer = [];
-    for (let i = 0; i <= steps; i++) {
-        const x = prop.x - half - 8 + (half * 2 + 16) * i / steps;
-        const yi = Math.max(0, archInner(prop, x, prop.s)) + (Math.abs(x - prop.x) > half ? 2 : 0);
-        const thickness = 10 + Math.abs(x - prop.x) / half * 12 + (noise2(i * .7, prop.s, 3) - .5) * 4;
-        inner.push([x, yi]);
-        outer.push([x, Math.max(yi + thickness, prop.y + 9 + (noise2(i * .5, prop.s, 8) - .5) * 5)]);
-    }
-    const sideColor = i => STRATA[(i + Math.floor(prop.s)) % STRATA.length];
-    const center = railPoint(rail, prop.s, prop.x, prop.y + 5);
-    for (let i = 0; i < steps; i++) {
-        const quad = (s, a, b) => [railPoint(rail, s, a[0], a[1]), railPoint(rail, s, b[0], b[1])];
-        const [fa, fb] = quad(s0, inner[i], inner[i + 1]);
-        const [fc, fd] = quad(s0, outer[i + 1], outer[i]);
-        const [ba, bb] = quad(s1, inner[i], inner[i + 1]);
-        const [bc, bd] = quad(s1, outer[i + 1], outer[i]);
-        geo.quad(fa, fb, fc, fd, sideColor(i), center);
-        geo.quad(ba, bb, bc, bd, shade(sideColor(i), .9), center);
-        geo.quad(fa, fb, bb, ba, shade(sideColor(i + 2), .7), center);
-        geo.quad(fd, fc, bc, bd, i % 3 ? GRASS[i % 3] : sideColor(i + 1), center);
-    }
-    // Moss and a few trees on top.
     const random = chunkRandom(prop.s | 0, 3);
-    for (let i = 2; i < steps - 2; i += 3) {
-        if (random() < .5) continue;
-        const p = railPoint(rail, prop.s + (random() - .5) * 8, outer[i][0], outer[i][1] - .5);
-        tree(geo, p[0], p[1], p[2], 2.2 + random() * 1.5, random);
+    const xs = [-76, -57, -43, -36, -34, -31, -28, -24, -18, -11, -5, 1, 8, 15, 21, 24, 28, 31, 34, 36, 44, 58, 76];
+    const sections = xs.map(x => {
+        const edge = Math.abs(x);
+        const y = edge >= 36 ? -3 : archInner(prop, x, prop.s);
+        const spread = Math.max(-1, Math.min(1, x / 22));
+        const lean = spread * (8 + 4 * random());
+        const height = 8.5 + 2.8 * random() + 7 * Math.max(0, 1 - edge / 20) + Math.max(0, Math.min(20, (edge - 28) * 1.8));
+        const point = (rise, depth, shift = 0) => railPoint(rail, prop.s + depth, x + lean * rise + shift, y + height * rise);
+        const ridge = [
+            point(0, -7), point(.2, -8.3 - random(), random() - .5),
+            point(.62, -8 - random() * 4, random() * 2 - 1), point(1, -3 - random() * 3),
+            point(.93, 4 + random() * 2), point(.45, 8 + random() * 2), point(0, 7)
+        ];
+        return { ridge, center: point(.5, 0) };
+    });
+    for (let i = 1; i < sections.length; i++) {
+        const a = sections[i - 1], b = sections[i];
+        const inside = a.center.map((v, k) => (v + b.center[k]) * .5);
+        // Dark purple underside, chipped lower rim, warm sunlit cap.
+        const variation = random();
+        const tint = k => mix(STRATA[k], STRATA[k + 1], variation);
+        const rock = [mix(tint(1), '#758496', .39), tint(2), tint(3), tint(4), tint(3), tint(1), '#675464'];
+        for (let j = 0; j < rock.length; j++) {
+            const n = (j + 1) % rock.length;
+            geo.tri(a.ridge[j], b.ridge[j], b.ridge[n], rock[j], inside);
+            geo.tri(a.ridge[j], b.ridge[n], a.ridge[n], shade(rock[j], .83 + random() * .22), inside);
+        }
+    }
+    for (const side of [-1, 1]) {
+        for (let i = 0; i < 6; i++) {
+            const p = railPoint(rail, prop.s - 6 - random() * 5, side * (34 + random() * 10), 1.5);
+            boulder(geo, ...p, 2.5 + random() * 4, STRATA[i % 3]);
+        }
     }
 }
 
@@ -116,6 +126,13 @@ function buildHarbour(geo, rail, s0, s1, random) {
 export function createRiver(stage, { rail, level }) {
     const seed = level.def.seed;
     const arches = level.props.filter(p => p.kind === 'arch');
+    // At most one arch is near enough to cast a visible shadow on the river.
+    const shadows = arches.map(arch => {
+        const point = rail.toWorld(arch.s, 0, 0);
+        const heading = rail.heading(arch.s);
+        return { s: arch.s, plane: new Vector4(point.x, point.z, Math.sin(heading), Math.cos(heading)) };
+    });
+    const clear = Vector4.Zero();
     const harbour = level.props.find(p => p.kind === 'harbour');
     const streamer = new ChunkStreamer(stage, {
         length: 60,
@@ -123,16 +140,25 @@ export function createRiver(stage, { rail, level }) {
             const geo = new Geo({ vary: .07, seed: seed + k });
             const random = chunkRandom(seed, k);
             for (const side of [-1, 1]) {
-                terrainStrip(geo, rail, s0, s1, 6, s => profile(s, side), color, side);
+                terrainStrip(geo, rail, s0, s1, 12, s => profile(s, side), color, side);
                 // Trees on the green bank and the plateau
-                for (let i = 0; i < 9; i++) {
+                for (let i = 0; i < 7; i++) {
                     const s = s0 + random() * (s1 - s0);
                     const top = random() < .55;
                     const c = cliffBase(s, side), h = cliffHeight(s, side);
                     const x = top ? c + 14 + random() * 60 : riverWidth(s) + 9 + random() * Math.max(1, c - riverWidth(s) - 13);
                     const y = top ? h + 1.5 + (x - c - 14) / 60 * 2 : 2;
                     const p = railPoint(rail, s, side * x, y);
-                    tree(geo, p[0], p[1], p[2], 2.4 + random() * 2.2, random);
+                    tree(geo, p[0], p[1], p[2], 1.9 + random() * 2.6, random);
+                }
+                // Broken sandstone skirts with larger, irregular silhouettes.
+                for (let i = 0; i < 3; i++) {
+                    const s = s0 + random() * (s1 - s0);
+                    const x = cliffBase(s, side);
+                    const p = railPoint(rail, s, side * x, 2.8);
+                    const r = 5 + random() * 9;
+                    geo.ico(...p, r, STRATA[2], { jitter: .24, sy: .8 + random() * .9, sz: 1.3,
+                        colorOf: dy => STRATA[dy > r * .55 ? 3 : dy > r * .15 ? 2 : 1] });
                 }
                 if (random() < .55) {
                     const s = s0 + random() * (s1 - s0);
@@ -166,7 +192,11 @@ export function createRiver(stage, { rail, level }) {
             }
             return null;
         },
-        update(sCam) { streamer.update(sCam); },
+        update(sCam) {
+            streamer.update(sCam);
+            const arch = shadows.find(a => a.s > sCam - 45);
+            stage.waterMaterial?.setVector4('overpass', arch?.plane ?? clear);
+        },
         dispose() { streamer.dispose(); }
     };
 }

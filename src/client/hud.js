@@ -1,14 +1,14 @@
 // The flight instruments (DOM over the canvas): pilot card, wing, score, boss bar, radio, reticles, title cards, radar.
 export const SLOT_CREW = ['mira', 'brakk', 'sola', 'pip'];
 export const CREW = {
-    mira: { name: 'Mira', role: 'Staffelführerin', image: 'img/crew/mira.svg' },
-    brakk: { name: 'Brakk', role: 'Schütze', image: 'img/crew/brakk.svg' },
-    sola: { name: 'Sola', role: 'Aufklärerin', image: 'img/crew/sola.svg' },
-    pip: { name: 'Pip', role: 'Navigator', image: 'img/crew/pip.svg' },
-    rico: { name: 'Rico', role: 'Waschbär', image: 'img/crew/rico.svg' },
-    penny: { name: 'Penny', role: 'Pinguin', image: 'img/crew/penny.svg' },
-    bo: { name: 'Bo', role: 'Bär', image: 'img/crew/bo.svg' },
-    nima: { name: 'Nima', role: 'Roter Panda', image: 'img/crew/nima.svg' }
+    mira: { name: 'Mira', role: 'Staffelführerin', image: 'img/crew/mira.jpg' },
+    brakk: { name: 'Brakk', role: 'Schütze', image: 'img/crew/brakk.jpg' },
+    sola: { name: 'Sola', role: 'Aufklärerin', image: 'img/crew/sola.jpg' },
+    pip: { name: 'Pip', role: 'Navigator', image: 'img/crew/pip.jpg' },
+    rico: { name: 'Rico', role: 'Waschbär', image: 'img/crew/rico.jpg' },
+    penny: { name: 'Penny', role: 'Pinguin', image: 'img/crew/penny.jpg' },
+    bo: { name: 'Bo', role: 'Bär', image: 'img/crew/bo.jpg' },
+    nima: { name: 'Nima', role: 'Roter Panda', image: 'img/crew/nima.jpg' }
 };
 export const AVATARS = Object.keys(CREW);
 export const avatarOf = (pilot, slot) => CREW[pilot?.avatar] ? pilot.avatar : SLOT_CREW[(slot ?? pilot?.slot ?? 0) % 4];
@@ -39,7 +39,15 @@ export class Hud {
     show(on, mode = 'Campaign') {
         this.root.hidden = !on;
         this.root.dataset.mode = mode;
-        if (!on) { this.comms = []; $('comm').hidden = true; this.letterbox(false); $('card').hidden = true; }
+        if (!on) {
+            clearInterval(this.typing);
+            clearTimeout(this.cardTimer);
+            this.comms = [];
+            this.commUntil = 0;
+            $('comm').hidden = true;
+            this.letterbox(false);
+            $('card').hidden = true;
+        }
     }
 
     pilot(p) {

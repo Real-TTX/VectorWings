@@ -2,6 +2,7 @@
 // the deterministic enemies of the mission, every projectile, the boss, the camera direction and the reports to the room.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Rail } from '../rail.js';
+import { Convoy } from '../convoy.js';
 import { Level, LEVELS, PICKUP_BASE, DROP_BASE, DRONE_BASE, KINDS, hash } from '../level.js';
 import { THEMES } from '../worlds/themes.js';
 import { createWorld } from '../worlds/index.js';
@@ -10,7 +11,7 @@ import { EnemyViews, PickupViews, ShipView, bombMesh } from '../render/actors.js
 import { TEAM } from '../render/models.js';
 import { PilotSim, FLAG } from './pilot.js';
 import { Cockpit } from '../render/cockpit.js';
-import { Bot } from './bots.js';
+import { Bot, FORMATION } from './bots.js';
 import { SLOT_CREW, avatarOf } from '../hud.js';
 import { INTRO, BOSS_INTRO, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
 
@@ -50,6 +51,7 @@ export class Game {
         this.level = this.def ? new Level(this.def) : null;
         this.world = createWorld(key, this.stage, { rail: this.rail, level: this.level, field: this.field });
         this.boss = this.def ? createBoss(key, this.stage, this.def) : null;
+        if (['river', 'city', 'tempest', 'caldera'].includes(key)) this.convoy = new Convoy(this.stage, this.rail, key);
         this.enemyViews = new EnemyViews(this.stage);
         this.cockpit = new Cockpit(this.stage, slot);
         this.pickupViews = new PickupViews(this.stage);
@@ -87,7 +89,7 @@ export class Game {
         this.applyFrame(frame);
         this.hud.show(true, this.mode);
         if (this.def && this.t < INTRO) {
-            this.hud.card('MISSION ' + (this.def.id + 1), this.def.name.toUpperCase() + ' · ' + this.def.subtitle, 'mission', 4.5);
+            this.hud.card('KAPITEL ' + (this.def.id + 1), this.def.name.toUpperCase() + ' · ' + this.def.subtitle, 'mission', 4.5);
             for (const [speaker, text] of this.def.intro) this.hud.comm(speaker, text);
         }
         this.audio.music(this.arena ? 'arena' : 'stage', key);
@@ -213,7 +215,10 @@ export class Game {
             river: ['', 'Die Bugkanonen sind hin – jetzt öffnet er den Raketenschacht!', 'Der Reaktor liegt frei! Alles drauf!'],
             desert: ['', 'Panzerung durchbrochen! Zielt auf den Bohrkopf!', 'Der Glutkern! Jetzt oder nie!'],
             orbit: ['', 'Geschütze aus! Das Hangartor öffnet sich!', 'Der Brückenkern ist offen – Feuer frei!'],
-            city: ['', 'Arme ab! Das Augenschild glüht – zerschießt es!', 'Das Kernauge! Zielt genau in die Mitte!']
+            city: ['', 'Arme ab! Das Augenschild glüht – zerschießt es!', 'Das Kernauge! Zielt genau in die Mitte!'],
+            frost: ['', 'Die Fräsen stehen! Zielt auf das Druckventil!', 'Die Schmelzkammer ist offen!'],
+            tempest: ['', 'Die Blitzfänger sind aus. Jetzt ins Sturmauge!', 'Feldkern im Visier. Holt ihn runter!'],
+            caldera: ['', 'Resonatoren stumm. Zerstört die beiden Drehringe!', 'Das Sendeherz liegt frei. Bringt ihn zum Schweigen!']
         };
         return lines[this.def?.key]?.[phase] ?? 'Nächste Phase!';
     }
@@ -278,6 +283,7 @@ export class Game {
         this.updateBombs(dt, t, sRail);
         this.updatePickups(t, sRail);
         if (!this.arena) this.radio(t);
+        this.convoy?.update(t, sRail, this.frame.boss?.down ?? -1);
         this.updateCamera(dt, t, sRail, own);
         this.world.update(this.arena ? 0 : this.cam.eye.z, t);
         this.fx.endProjectiles();
@@ -340,7 +346,7 @@ export class Game {
                 if (p.slot === this.slot) control = input;
                 else control = this.arena
                     ? p.bot.arena(dt, sim, { rivals: this.rivalsOf(p), t, threatened: false, bombs: p.info.bombs })
-                    : p.bot.rail(dt, sim, { enemies: enemyList, t, boss: this.phase === 'boss' ? this.boss?.rail : null, threat: this.shots.some(s => s.target === p.slot && s.d < 30) });
+                    : p.bot.rail(dt, sim, { enemies: enemyList, wing: this.pilots, t, boss: this.phase === 'boss' ? this.boss?.rail : null, threat: this.shots.some(s => s.target === p.slot && s.d < 30) });
                 sim.controlled = canControl && p.alive;
                 if (!this.arena && !canControl) this.autopilot(sim, p, t, dt);
                 const frozen = this.arena && this.phase === 'countdown';
@@ -365,7 +371,7 @@ export class Game {
 
     autopilot(sim, p, t, dt) {
         // Intro / boss intro / outro: the formation flies itself.
-        const formation = [[0, 10, 0], [-11, 8, 8], [11, 7, 7], [5, 13, 18]][p.slot % 4];
+        const formation = FORMATION[p.slot % 4];
         if (this.phase === 'outro') {
             const since = t - (this.frame.boss?.down ?? t);
             const away = since > 5 ? (since - 5) * 22 : 0;
@@ -789,7 +795,8 @@ export class Game {
 
     bossDown() {
         this.hud.comms.length = 0;
-        this.hud.comm('mira', 'Er geht unter! Gute Arbeit, Staffel!', true);
+        const [speaker, line] = this.def.victory;
+        this.hud.comm(speaker, line, true);
         this.audio.music('clear', this.def.key);
         setTimeout(() => !this.disposed && this.hud.card('MISSION ERFÜLLT', this.def.name, 'clear', 4.5), 4200);
         setTimeout(() => !this.disposed && this.hud.letterbox(true), 3600);
@@ -1254,8 +1261,9 @@ export class Game {
                     eye.copyFrom(ship).addInPlace(new Vector3(Math.sin(b) * 11, 2.5 + v * 3, Math.cos(b) * 11 + 4));
                     look.copyFrom(ship).addInPlace(new Vector3(0, 1, 10));
                 } else {
-                    this.railWorld(-10, 0, 8, eye);
-                    look.copyFrom(ship);
+                    this.railWorld(this.convoy ? -24 : -10, 0, 8, eye);
+                    if (this.convoy) this.railWorld(48, 0, 15, look);
+                    else look.copyFrom(ship);
                 }
                 roll = 0;
             }
@@ -1372,6 +1380,7 @@ export class Game {
         this.hud.tags([]);
         this.world.dispose();
         this.boss?.dispose();
+        this.convoy?.dispose();
         this.cockpit.dispose();
         for (const p of this.pilots.values()) p.view.dispose();
         this.enemyViews.hideAll();

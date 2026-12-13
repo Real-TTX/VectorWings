@@ -1,5 +1,47 @@
 // Light, sky and atmosphere of every world.
 export const THEMES = {
+    frost: {
+        seed: 39,
+        sky: { top: '#060f32', middle: '#192962', horizon: '#7abdd4', bottom: '#15254b' },
+        sun: { dir: [.49, .24, .89], color: '#b2ecff', light: '#b7ebff', intensity: 1.16, size: 1.8 },
+        hemi: { sky: '#cddfff', ground: '#396ccc', intensity: .72 },
+        fog: { color: '#6296c9', density: .00285 },
+        stars: .88,
+        water: { deep: '#030d2a', shallow: '#093569', foam: '#5ccdea', sky: '#256184', level: -.22, amplitude: .32 },
+        mountains: { rings: [
+            { radius: 1700, height: 290, color: '#6595be', color2: '#769ccf', count: 40, snow: '#92b8d3' },
+            { radius: 1250, height: 150, color: '#568dc5', color2: '#598acc', count: 48 }
+        ] },
+        exposure: 1.06, contrast: 1.13
+    },
+    tempest: {
+        seed: 64,
+        sky: { top: '#100e24', middle: '#2c3465', horizon: '#ffd893', bottom: '#558585' },
+        sun: { dir: [-.58, .25, .81], color: '#ffb253', light: '#ffe6ad', intensity: 1.75, size: 1.5 },
+        hemi: { sky: '#c2daff', ground: '#508ca0', intensity: .75 },
+        fog: { color: '#95bec9', density: .00245 },
+        water: { deep: '#002858', shallow: '#05a49d', foam: '#a9ffed', sky: '#718ab5', level: -.62, amplitude: .61 },
+        mountains: { rings: [
+            { radius: 1500, height: 160, color: '#a3aabc', color2: '#b5a6b0', count: 32 },
+            { radius: 1090, height: 80, color: '#8ca7bb', color2: '#88a3ae', count: 45 }
+        ] },
+        clouds: { count: 19, color: '#9e9fc2', shadow: '#676694', height: 145 },
+        exposure: 1.05, contrast: 1.16
+    },
+    caldera: {
+        seed: 81,
+        sky: { top: '#160f2f', middle: '#802644', horizon: '#ff8b38', bottom: '#401831' },
+        sun: { dir: [-.24, .18, 1], color: '#ff9150', light: '#ffbc8f', intensity: 1.85, size: 4.2 },
+        hemi: { sky: '#b39bce', ground: '#fd6131', intensity: .69 },
+        fog: { color: '#c85541', density: .0028 },
+        water: null,
+        mountains: { rings: [
+            { radius: 1680, height: 270, color: '#cf6140', color2: '#b84148', count: 44 },
+            { radius: 1220, height: 150, color: '#b64545', color2: '#bb5444', count: 60 }
+        ] },
+        clouds: { count: 32, color: '#c65042', shadow: '#53203a', height: 170 },
+        exposure: 1.04, contrast: 1.19
+    },
     river: {
         seed: 4,
         sky: { top: '#2f63c9', middle: '#5b98e3', horizon: '#b9dcf5', bottom: '#8fb9da' },

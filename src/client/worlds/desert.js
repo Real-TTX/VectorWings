@@ -44,7 +44,11 @@ function profile(s, side) {
 }
 
 function color(y, flat, s, i) {
-    if (y < 2.2) return flat > .9 ? SAND[(i + Math.floor(s / 7)) % SAND.length] : shade(SAND[1], .92);
+    // The streamer also builds negative rail positions behind the starting formation.
+    if (y < 2.2) {
+        const wind = noise2(s / 48, i * .72 + s / 75, 43);
+        return flat > .9 ? SAND[Math.min(SAND.length - 1, Math.floor(wind * SAND.length))] : shade(SAND[1], .92);
+    }
     if (flat > .82) return PLATEAU[Math.floor(Math.abs(y * 3) + i) % PLATEAU.length];
     return STRATA[Math.floor(Math.abs(y) / 6.5) % STRATA.length];
 }

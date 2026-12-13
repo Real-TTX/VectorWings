@@ -10,6 +10,7 @@
 <title>VectorWings</title>
 <link rel="icon" href="img/mark.svg">
 <link rel="stylesheet" href="flight.css">
+<link rel="stylesheet" href="cinema.css">
 <script type="module" src="vendor/flight-bundle.js"></script>
 </head>
 <body class="menu" data-screen="press">
@@ -24,7 +25,7 @@
             <svg viewBox="0 0 640 220" aria-hidden="true"><defs><linearGradient id="bolt" x1="0" x2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset="1" stop-color="#ff6a2a"/></linearGradient></defs>
                 <polygon points="430,40 640,0 520,70 600,64 380,160 470,92 410,96" fill="url(#bolt)"/></svg>
             <h1><span>VECTOR</span><span>WINGS</span></h1>
-            <p class="tagline">EIN LOW-POLY-WELTRAUMSHOOTER</p>
+            <p class="tagline">DAS FALSCHE SIGNAL</p>
         </div>
         <button class="press" id="press" data-nav data-default>START DRÜCKEN</button>
         <small class="version" id="version"></small>
@@ -67,7 +68,7 @@
     <section class="screen" id="screen-main" hidden>
         <div class="logo small"><h1><span>VECTOR</span><span>WINGS</span></h1></div>
         <nav class="menu-list" aria-label="Hauptmenü">
-            <button class="slab" data-nav data-go="campaign" data-default data-info="Vier Missionen auf der Sternenroute. Allein mit der Crew oder als Staffel mit bis zu vier Piloten."><b>KAMPAGNE</b></button>
+            <button class="slab" data-nav data-go="campaign" data-default data-info="Ein gefälschter Funkspruch. Sieben Welten. Führ die Staffel quer durchs System und bring den Konvoi nach Hause."><b>KAMPAGNE</b></button>
             <button class="slab" data-nav data-go="Battle" data-info="Arena-Duell: Jedes Schiff trägt drei Schildkerne. Treffer und Bomben zerstören einen, ein Boost-Rammstoß von hinten klaut ihn."><b>KERNJAGD</b></button>
             <button class="slab" data-nav data-go="Timed" data-info="Drei Minuten Allrange-Gefecht. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><b>TREFFER AUF ZEIT</b></button>
             <button class="slab" data-nav data-go="multi" id="menu-multi" data-info="Offene Staffeln beitreten oder einen Raumcode eingeben."><b>MULTIPLAYER</b></button>
@@ -96,19 +97,37 @@
     </section>
 
     <section class="screen" id="screen-map" hidden>
-        <div class="map-head"><span class="title">STERNENROUTE</span><span class="sub" id="map-world"></span></div>
+        <header class="map-head">
+            <span class="sub" id="map-world"></span>
+            <span class="title">DAS FALSCHE SIGNAL</span>
+        </header>
+        <div class="map-links"><button class="map-back" data-go="films">▶ FILME</button><button class="map-back" data-go="main">‹ MENÜ</button></div>
         <div id="map-badges"></div>
         <div class="map-banner frame">
-            <div class="map-index" id="mission-index"></div>
+            <div class="map-photo"><img id="mission-photo" alt=""><span id="mission-index"></span></div>
             <div class="map-text">
                 <h3 id="mission-name"></h3>
                 <p class="sub" id="mission-sub"></p>
+                <p id="mission-brief"></p>
                 <p class="facts"><span>BOSS <b id="mission-boss"></b></span><span>BESTWERT <b id="mission-best">–</b></span><span>MEDAILLE <b id="mission-medal"></b></span></p>
             </div>
             <div class="map-actions">
+                <div class="chapter-controls">
+                    <button id="previous" aria-label="Voriges Kapitel">‹</button>
+                    <span id="chapter-state"></span>
+                    <button id="next" aria-label="Nächstes Kapitel">›</button>
+                </div>
                 <button class="slab primary" id="create" data-nav data-default>STARTEN</button>
                 <label class="toggle" id="bots-label"><input id="bots" type="checkbox" checked data-nav> CREW FLIEGT MIT</label>
             </div>
+        </div>
+    </section>
+
+    <section class="screen" id="screen-films" hidden>
+        <div class="library">
+            <h2 class="title">FILME</h2>
+            <button class="map-back" data-go="map">‹ KARTE</button>
+            <div id="film-list"></div>
         </div>
     </section>
 
@@ -182,6 +201,15 @@
 
 <p id="notice" role="status" aria-live="polite"></p>
 
+<section id="cinema" aria-label="Zwischensequenz" hidden>
+    <div id="film-location"><small id="film-name"></small><b id="film-place"></b></div>
+    <div id="film-title" hidden><b id="film-logo"></b><span id="film-sub"></span></div>
+    <div id="film-caption" aria-live="polite"><b id="film-speaker"></b><span id="film-line"></span></div>
+    <div id="film-fade"></div>
+    <nav><button id="film-pause" data-nav data-default>Ⅱ Pause</button>
+        <button id="film-skip" data-nav>Überspringen »</button></nav>
+    <div id="film-progress"></div>
+</section>
 <section id="hud" aria-label="Instrumente" hidden>
     <div class="hud-top">
         <div class="hud-left">
@@ -235,6 +263,7 @@
     <div class="frame result-panel">
         <small id="result-kicker"></small>
         <h2 id="result-title"></h2>
+        <p id="result-story" hidden></p>
         <div class="result-row"><div class="rank" id="result-rank"></div><div class="tally" id="result-tally"></div></div>
         <table id="result-table"></table>
         <p id="result-medal" hidden>MEDAILLE ERFLOGEN</p>

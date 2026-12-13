@@ -1,6 +1,6 @@
 # VectorWings
 
-Ein Low-Poly-Weltraumshooter im Stil der klassischen Schienen-Shooter: eine **Koop-Kampagne** mit vier Missionen und Bossen für ein bis vier Piloten,
+Ein Low-Poly-Weltraumshooter im Stil der klassischen Schienen-Shooter: eine **Koop-Kampagne** mit sieben Kapiteln und Bossen für ein bis vier Piloten,
 dazu die Allrange-Arena mit **Kernjagd** (jedes Schiff trägt drei Schildkerne – wer zuletzt fliegt, gewinnt) und **Treffer auf Zeit**.
 Freie Plätze fliegt die Crew: Mira, Brakk, Sola und Pip.
 
@@ -24,7 +24,10 @@ docker compose -f compose.local.yml up -d --build     # lokal gebaut (MatGame li
 
 - **Menüs** wie bei einer Konsole: Pfeiltasten/WASD, Gamepad oder Maus; Enter/A wählt, Esc/B geht zurück, T/Y ist die Zusatzaktion (unten stehen immer die passenden Tasten).
 - **Pilotenakte:** Rufname (Vorgabe aus dem MatGame-Konto), einer von acht Avataren und das Startflugzeug – beim ersten Start und jederzeit im Hauptmenü.
-- **Kampagne:** Die **Sternenroute** ist eine Weltraumkarte mit Planeten, Raumstation, Asteroiden und Nebeln. Das eigene Schiff fliegt über Hyperraum-Wege von Planet zu Planet; nach Mission 1 verzweigt sich der Weg (Wüste oder Orbit), und die Medaille in Mission 1 öffnet eine geheime Abkürzung. Geschaffte Planeten tragen eine Fahne, Medaillen sind golden. Administratoren können Missionen pro Spieler freischalten. Start eröffnet die Lobby, Raumcode teilen, starten. Laufenden Koop-Partien kann man über *Multiplayer* jederzeit beitreten und übernimmt dann einen Crew-Platz.
+- **Kampagne „Das falsche Signal“**. Jemand lenkt mit Miras Stimme die Evakuierungsfähren in eine Falle. Folge dem Signal von Kaskade über Sirok, Veyra und Altglanz zum Eisarchiv auf Nivalis, zu den Windinseln von Pelagos und in die Zitadelle von Vesper. Im Funk und nach jedem Sieg erfährst du, wohin die Spur führt.
+- **Zwischensequenzen** zeigen die Crew auf der Brücke und den Konvoi im Orbit. Beim ersten Kampagnenaufruf ohne abgeschlossene Kapitel läuft der Prolog. Jeder Sieg schaltet den nächsten Film frei. Unter **Sternenkarte → Filme** (X) kannst du ihn wiederholen. Die Figuren sprechen in stilisierten Silben mit deutschen Untertiteln. Enter oder A aktiviert die gewählte Taste, Esc oder B überspringt den Film. Im Koop entscheidet jeder Pilot für sich.
+- Die **Sternenkarte** öffnet das erste noch fehlende Kapitel. Alle Siege bleiben für Wiederholungen erhalten, auch aus älteren Spielständen mit Lücken. Medaillen zeichnen Trefferleistungen aus. Administratoren können einzelne Kapitel pro Spieler freigeben.
+- Online eröffnest du eine Lobby und teilst den Raumcode. Über *Multiplayer* kannst du auch während einer Koop-Mission einen Crew-Platz übernehmen.
 - **Kernjagd / Treffer auf Zeit:** direkt vom Titelbild, die Lobby füllt freie Plätze mit Bots.
 - **Hangar:** drei Schiffe – *Lanze* (ausgewogen), *Sperber* (schnell, lädt schneller), *Bastion* (schwer gepanzert, Doppellaser ab Start).
 - Ringe: Silber +30 Schild, Gold +30 und jeder dritte ein Extraleben, der grüne Leuchtring +50. Kapseln: rot = Smart-Bombe, blau = nächste Laserstufe.

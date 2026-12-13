@@ -1,10 +1,8 @@
-// What the game shows: enemies (instanced per kind), the pilots' ships with trails, cores and blob shadows, pickups.
+// What the game shows: enemies (instanced per kind), the pilots' ships with trails, cores and soft shadows, pickups.
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
-import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder.js';
+import { flightShadow, propulsion } from './propulsion.js';
 import { ENEMY_MODELS, PICKUP_MODELS, TEAM, buildShip } from './models.js';
 import { Geo, rgb } from './kit.js';
 
@@ -83,7 +81,7 @@ export class EnemyViews {
     }
 }
 
-/** One pilot's ship as seen: model, engine trails, blob shadow, battle cores. */
+/** One pilot's ship as seen: model, engine trails, projected shadow, battle cores. */
 export class ShipView {
     constructor(stage, design, slot, { shadow = true } = {}) {
         this.stage = stage;
@@ -97,35 +95,11 @@ export class ShipView {
         ship.body.parent = this.model;
         ship.glow.parent = this.model;
         this.model.rotationQuaternion = new Quaternion();
-        // Engine flames: glowing cones behind every nozzle, longer while boosting.
-        this.flames = [];
-        const big = ship.engines.length > 2 ? .17 : ship.engines.length === 1 ? .34 : .22;
-        for (const point of ship.engines) {
-            const outer = new Geo({ vary: 0 });
-            outer.at({ pitch: -Math.PI / 2 }, g => g.cone(0, -.9, 0, big, 1.8, 6, '#3fb8ff'));
-            const inner = new Geo({ vary: 0 });
-            inner.at({ pitch: -Math.PI / 2 }, g => g.cone(0, -.55, 0, big * .55, 1.1, 6, '#ffffff'));
-            const node = new TransformNode('flame', stage.scene);
-            node.parent = this.model;
-            node.position.copyFrom(point);
-            const a = outer.build('flame-o', stage.scene, stage.glowMaterial('#3fb8ff', 1.3));
-            const b = inner.build('flame-i', stage.scene, stage.glowMaterial('#dff8ff', 1.4));
-            a.parent = node; b.parent = node;
-            stage.addGlow(a); stage.addGlow(b);
-            this.flames.push(node);
-        }
-        this.shadow = null;
-        if (shadow) {
-            const disc = this.shadow = CreateDisc('shadow' + slot, { radius: 2.4, tessellation: 12 }, stage.scene);
-            disc.rotation.x = Math.PI / 2;
-            const material = new StandardMaterial('shadowMat' + slot, stage.scene);
-            material.disableLighting = true;
-            material.emissiveColor = new Color3(0, 0, .02);
-            material.alpha = .32;
-            material.disableDepthWrite = true;
-            disc.material = material;
-            disc.isPickable = false;
-        }
+        this.exhaust = propulsion(stage, ship);
+        this.exhaust.parent = this.model;
+        this.power = 0;
+        this.lastTime = stage.time;
+        this.shadow = shadow ? flightShadow(stage, design) : null;
         this.cores = [];
         this.coreRoot = new TransformNode('cores' + slot, stage.scene);
         this.coreRoot.parent = this.root;
@@ -150,26 +124,34 @@ export class ShipView {
         this.root.position.copyFrom(position);
         Quaternion.RotationYawPitchRollToRef(yaw, pitch, roll, this.root.rotationQuaternion);
         const time = this.stage.time;
-        this.coreRoot.rotationQuaternion = Quaternion.Inverse(this.root.rotationQuaternion);
+        if (this.cores.length) this.coreRoot.rotationQuaternion = Quaternion.Inverse(this.root.rotationQuaternion);
         this.cores.forEach((core, i) => {
             const a = time * 2.2 + i / this.cores.length * Math.PI * 2;
             core.position.set(Math.cos(a) * 2.6, .6 + Math.sin(time * 3 + i) * .2, Math.sin(a) * 2.6);
         });
         if (this.shadow) {
-            if (groundY === null || position.y - groundY > 40) this.shadow.setEnabled(false);
+            if (groundY === null || position.y - groundY > 30) this.shadow.setEnabled(false);
             else {
-                this.shadow.setEnabled(this.visible);
-                this.shadow.position.set(position.x, groundY + .25, position.z);
-                const h = Math.max(0, position.y - groundY);
-                this.shadow.scaling.setAll(Math.max(.4, 1.2 - h / 40));
-                this.shadow.material.alpha = .34 * Math.max(0, 1 - h / 40);
+                const shadow = this.shadow;
+                const water = groundY === 0 && this.stage.theme?.water;
+                const level = water ? water.level ?? 0 : groundY;
+                const h = Math.min(30, Math.max(0, position.y - level));
+                const offset = Math.min(3.2, h * .38);
+                const sun = this.stage.sunDir;
+                shadow.setEnabled(this.visible);
+                shadow.position.set(position.x - sun.x * offset, level + .105, position.z - sun.z * offset);
+                shadow.rotation.y = yaw;
+                shadow.scaling.set(.42 + .58 * Math.abs(Math.cos(roll)), 1, .53 + .47 * Math.abs(Math.cos(pitch)));
+                shadow.material.setFloat('height', h).setFloat('time', time)
+                    .setFloat('stepSize', this.stage.waterStep ?? 1).setFloat('amplitude', water ? water.amplitude ?? .6 : 0);
             }
         }
-        const length = boost > 0 ? 2.1 : boost < 0 ? .45 : 1;
-        for (const flame of this.flames) {
-            const flicker = .85 + Math.sin(time * 61 + flame.position.x * 7) * .1 + Math.sin(time * 37) * .06;
-            flame.scaling.set(1, 1, length * flicker);
-        }
+        const dt = Math.max(0, time - this.lastTime);
+        this.lastTime = time;
+        const throttle = boost > 0 ? 1 : boost < 0 ? -.48 : 0;
+        this.power += (throttle - this.power) * (1 - Math.exp(-dt * (boost > 0 ? 14 : 8)));
+        this.exhaust.material.setFloat('time', time + this.slot * .83).setFloat('power', this.power)
+            .setFloat('bank', Math.min(1, Math.abs(Math.sin(roll)) * 1.65));
     }
 
     setVisible(visible) {
@@ -185,8 +167,9 @@ export class ShipView {
     }
 
     dispose() {
-        this.shadow?.dispose();
-        this.root.dispose(false, true);
+        this.shadow?.dispose(false, true);
+        this.exhaust.dispose(false, true);
+        this.root.dispose(); // Body, glow and core materials belong to the stage.
     }
 }
 

@@ -6,7 +6,7 @@ namespace VectorWings.Module;
 
 /// <summary>
 /// A pilot's record: matches, cleared missions, best score (overall and per mission), medals, the pilot file (null until saved),
-/// the missions an administrator granted and the missions the pilot may fly (open ways on the map plus the granted ones).
+/// the missions an administrator granted and the missions the pilot may fly (first incomplete chapter, replays and grants).
 /// </summary>
 public sealed record Progress(int Matches, int Missions, int BestScore, int[] Cleared, Dictionary<int, int> Best, int[] Medals,
     PilotProfile? Pilot, int[] Granted, int[] Unlocked);
@@ -114,7 +114,7 @@ public sealed class ProgressStore(NpgsqlDataSource database)
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    /// <summary>Sets the missions an administrator opens for a pilot (in addition to the ways the pilot flew open).</summary>
+    /// <summary>Sets the missions an administrator opens for a pilot (independent of campaign progress).</summary>
     public async Task GrantAsync(long accountId, int[] missions, long actor, CancellationToken ct)
     {
         var valid = missions.Where(m => m >= 0 && m < Levels.Missions.Count).Distinct().Order().ToArray();
@@ -204,7 +204,7 @@ public sealed class ProgressStore(NpgsqlDataSource database)
         var medals = campaign.Where(row => row.Medal).Select(row => row.Mission).Distinct().Order().ToArray();
         var granted = pilot.Granted ?? [];
         return new Progress(rows.Count, cleared.Length, rows.Count == 0 ? 0 : rows.Max(row => row.Score), cleared, best, medals,
-            pilot.Profile, granted, Levels.Unlocked(cleared, medals, granted));
+            pilot.Profile, granted, Levels.Unlocked(cleared, granted));
     }
 
     internal async Task<ResultRow[]> ResultsAsync(CancellationToken ct)

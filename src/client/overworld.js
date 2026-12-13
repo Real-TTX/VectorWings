@@ -1,7 +1,7 @@
-// The campaign map "Sternenroute": a home station, a planet per mission, asteroid swarms, moons and nebulae in space.
-// Hyperspace lanes join the planets like the paths of a classic platformer world map: they branch, and a secret lane
-// appears with a medal. The own ship hovers over the chosen planet and flies along the lanes.
+// Each chapter is a stop on the same flight path, including when revisiting an earlier world.
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Geo, fbm, noise2, rng, shade } from './render/kit.js';
@@ -19,19 +19,22 @@ THEMES.space = {
     exposure: 1.0, contrast: 1.2
 };
 
-/** Planet of each mission: position, size and look. The home station is node -1. */
-export const NODES = [
-    { center: new Vector3(-70, 0, 0), radius: 15, look: 'river' },
-    { center: new Vector3(0, -4, -46), radius: 13, look: 'desert' },
-    { center: new Vector3(4, 6, 48), radius: 11, look: 'orbit' },
-    { center: new Vector3(78, 0, 4), radius: 17, look: 'city' }
-].map(node => ({ ...node, pad: node.center.add(new Vector3(0, node.radius + 5, 0)) }));
-const HOME = { center: new Vector3(-145, 4, -10), pad: new Vector3(-145, 14, -10) };
-const at = index => index < 0 ? HOME : NODES[index];
+const spacing = 54;
+const NODES = LEVELS.missions.map(({ key, id, seed }) => {
+    const radius = { river: 16, desert: 12, orbit: 10, city: 14, frost: 15, tempest: 14, caldera: 17 }[key];
+    const center = new Vector3((id - (LEVELS.missions.length - 1) / 2) * spacing, Math.sin(id * 1.65 - .8) * 14, 0);
+    return { center, radius, look: key, seed, pad: center.add(new Vector3(0, radius + 5, 0)),
+        label: center.subtract(new Vector3(0, radius + 5, 0)) };
+});
 
-function planet(geo, node, random) {
-    const { center: c, radius: r, look } = node;
-    const seed = look.length * 17;
+function pathPoint(location) {
+    const i = Math.min(NODES.length - 2, Math.floor(location)), t = location - i;
+    const point = Vector3.Lerp(NODES[i].pad, NODES[i + 1].pad, t);
+    point.y += Math.sin(t * Math.PI) * 5;
+    return point;
+}
+
+export function planetSurface(look, seed, r, detail = 3) {
     const colorAt = (x, y, z) => {
         const n = fbm(x * 2.2 + 3, z * 2.2 + y * 1.7, seed, 4);
         if (look === 'river') {
@@ -49,10 +52,30 @@ function planet(geo, node, random) {
             const crater = noise2(x * 6 + 1, z * 6 + y * 4, seed + 3);
             return crater > .72 ? '#55515c' : n > .55 ? '#8d8a96' : '#a7a4b0';
         }
+        if (look === 'frost') {
+            if (Math.abs(y) > .65 || n > .62) return '#f2fcff';
+            return n > .52 ? '#bde7ff' : n > .44 ? '#76d1fb' : n < .36 ? '#285ba7' : '#42aec5';
+        }
+        if (look === 'tempest') {
+            const jet = Math.sin(y * 21 + n * 8 + x * 2);
+            if (jet > .72) return '#beffef';
+            return jet > .38 ? '#61dadb' : n > .55 ? '#0da0a8' : '#1658aa';
+        }
+        if (look === 'caldera') {
+            if (Math.abs(n - .5) < .024) return '#ffb332';
+            return n < .37 || n > .63 ? '#432438' : n < .46 || n > .55 ? '#92303d' : '#ff5025';
+        }
         if (n < .45) return '#3a2a5e';
         return noise2(x * 14, y * 14 + z * 9, seed) > .72 ? '#ffc15a' : n > .6 ? '#5a3a52' : '#6e4a62';
     };
-    geo.ico(c.x, c.y, c.z, r, '#888', { detail: 2, colorAt });
+    const surface = new Geo({ vary: .05, seed });
+    surface.ico(0, 0, 0, r, '#888', { detail, colorAt });
+    return surface;
+}
+
+function planet(stage, geo, node, random) {
+    const { center: c, radius: r, look } = node;
+    const surface = planetSurface(look, node.seed, r);
     if (look === 'desert') {
         geo.at({ x: c.x, y: c.y, z: c.z, roll: .35, pitch: .2 }, g => {
             for (let i = 0; i < 36; i++) {
@@ -76,8 +99,14 @@ function planet(geo, node, random) {
             geo.ico(c.x + Math.cos(a) * d, c.y + (random() - .5) * 10, c.z + Math.sin(a) * d, .7 + random() * 1.8, '#77727e', { jitter: .3 });
         }
     }
-    if (look === 'city') {
-        geo.at({ x: c.x, y: c.y, z: c.z, pitch: .15 }, g => {
+    if (look === 'tempest' || look === 'frost') {
+        for (const sign of [-1, 1]) {
+            geo.ico(c.x + r * 1.34 * sign, c.y + sign * 6, c.z - 1, sign > 0 ? 2.8 : 1.7,
+                look === 'tempest' ? '#95c5e0' : '#ffd7be', { detail: 1 });
+        }
+    }
+    if (look === 'city' || look === 'caldera') {
+        geo.at({ x: c.x, y: c.y, z: c.z, pitch: .15, roll: look === 'city' ? -.3 : .54 }, g => {
             for (let i = 0; i < 40; i++) {
                 const a0 = i / 40 * Math.PI * 2, a1 = (i + 1) / 40 * Math.PI * 2;
                 const p = (a, k) => [Math.cos(a) * r * k, 0, Math.sin(a) * r * k];
@@ -85,10 +114,13 @@ function planet(geo, node, random) {
             }
         });
     }
+    const globe = surface.build(look, stage.scene, stage.flat);
+    globe.position.copyFrom(c);
+    return globe;
 }
 
 function station(geo, glow) {
-    const c = HOME.center;
+    const c = new Vector3(-105, -58, 160);
     geo.cylinder(c.x, c.y, c.z, 3, 8, 8, '#b4bcc8', { top: '#d8dde6' });
     geo.cone(c.x, c.y + 6, c.z, 2.2, 4, 8, '#8d97a4');
     for (let i = 0; i < 24; i++) {
@@ -110,7 +142,7 @@ function station(geo, glow) {
 }
 
 export class Overworld {
-    constructor(stage, { design = 0, slot = 0, unlocked = [0], cleared = [], medals = [], selected = 0 }) {
+    constructor(stage, { design = 0, slot = 0, unlocked = [0], cleared = [], medals = [], selected = 0, viewport }) {
         this.stage = stage;
         stage.setTheme(THEMES.space);
         const random = rng(57);
@@ -119,77 +151,50 @@ export class Overworld {
         this.medals = new Set(medals);
         const geo = new Geo({ vary: .05, seed: 8 });
         const glow = new Geo({ vary: 0 });
-        NODES.forEach(node => planet(geo, node, random));
+        this.planets = NODES.map(node => planet(stage, geo, node, random));
         station(geo, glow);
         for (let i = 0; i < 70; i++) {
             const x = -170 + random() * 300, z = -90 + random() * 180, y = -30 + random() * 25;
             if (NODES.some(n => Vector3.Distance(n.center, new Vector3(x, y, z)) < n.radius * 2.2)) continue;
             geo.ico(x, y, z, .8 + random() * 2.6, ['#6f6a70', '#7a6a5e', '#5c5866'][i % 3], { jitter: .3 });
         }
-        geo.ico(-48, 22, -30, 4, '#c8c4d0', { detail: 1, colorAt: (x, y, z) => noise2(x * 5, z * 5 + y * 3, 3) > .65 ? '#8d8a96' : '#c8c4d0' });
-        geo.ico(110, 18, -40, 6, '#8fb8d8', { detail: 1, colorAt: (x, y) => y > .5 ? '#eef6ff' : '#8fb8d8' });
         this.mesh = geo.build('overworld', stage.scene, stage.flat);
-        const fog = new Geo({ vary: .1, seed: 3 });
-        for (let i = 0; i < 9; i++) {
-            const color = ['#6a3aa8', '#2a6ab0', '#b0408a'][i % 3];
-            fog.ico(-320 + i * 80 + random() * 40, -260 - random() * 80, 260 + random() * 260, 120 + random() * 80, color, { sy: .35, jitter: .2 });
-        }
         const nebula = new StandardMaterial('nebula', stage.scene);
         nebula.disableLighting = true;
-        nebula.emissiveColor = new Color3(1, 1, 1);
-        nebula.alpha = .13;
-        nebula.disableDepthWrite = true;
-        this.nebula = fog.build('nebula', stage.scene, nebula);
+        nebula.emissiveColor = new Color3(.75, .8, 1);
+        nebula.diffuseTexture = new Texture('img/nebula.jpg', stage.scene);
+        this.nebula = CreatePlane('nebula', { size: 1 }, stage.scene);
+        this.nebula.material = nebula;
+        this.nebula.parent = stage.camera;
+        this.nebula.position.z = 1200;
+        this.nebula.isPickable = false;
         this.nebula.applyFog = false;
         this.glowMesh = glow.empty ? null : glow.build('overworld-glow', stage.scene, stage.glowMaterial('#ffffff', 1.1));
         if (this.glowMesh) stage.addGlow(this.glowMesh);
         this.buildRoutes();
         this.ship = new ShipView(stage, design, slot, { shadow: false });
-        this.index = this.unlocked.has(selected) ? selected : Math.max(0, ...this.unlocked);
-        this.position = at(this.index).pad.add(new Vector3(0, 3, 0));
-        this.heading = 0;
+        this.ship.root.scaling.setAll(3.1);
+        this.index = NODES[selected] ? selected : 0;
+        this.location = this.index;
+        this.resize = new ResizeObserver(() => {
+            this.areaHeight = viewport.clientHeight;
+            this.areaTop = viewport.offsetTop;
+        });
+        this.resize.observe(viewport);
+        this.position = pathPoint(this.index);
         this.route = null;
         this.time = 0;
-        this.cam = null;
-    }
-
-    /** The lanes: secret ones exist only once open. */
-    lanes() {
-        return LEVELS.routes.map(([from, to, condition]) => {
-            const earned = condition === 'start' || (condition === 'clear' && this.cleared.has(from)) || (condition === 'medal' && this.medals.has(from));
-            // A granted mission (administrator) opens its ordinary lanes too; the secret lane needs the medal.
-            const open = earned || (condition !== 'medal' && (from < 0 || this.unlocked.has(from)) && this.unlocked.has(to));
-            return { from, to, condition, open, shown: condition !== 'medal' || open };
-        });
-    }
-
-    curve(from, to, secret) {
-        const a = at(from).pad, b = at(to).pad;
-        const mid = a.add(b).scale(.5);
-        mid.y = Math.max(a.y, b.y) + (secret ? 34 : 9);
-        if (secret) mid.z += 40;
-        const points = [];
-        for (let i = 0; i <= 48; i++) {
-            const t = i / 48, u = 1 - t;
-            points.push(new Vector3(u * u * a.x + 2 * u * t * mid.x + t * t * b.x, u * u * a.y + 2 * u * t * mid.y + t * t * b.y, u * u * a.z + 2 * u * t * mid.z + t * t * b.z));
-        }
-        return points;
+        this.heading = .98;
     }
 
     buildRoutes() {
-        const open = new Geo({ vary: 0 }), secret = new Geo({ vary: 0 }), closed = new Geo({ vary: .04, seed: 2 }), pads = new Geo({ vary: .03, seed: 4 });
-        this.paths = new Map();
-        for (const lane of this.lanes()) {
-            if (!lane.shown) continue;
-            const points = this.curve(lane.from, lane.to, lane.condition === 'medal');
-            this.paths.set(lane.from + '>' + lane.to, points);
-            const target = lane.open ? (lane.condition === 'medal' ? secret : open) : closed;
-            let carry = 0;
-            for (let k = 1; k < points.length - 2; k++) {
-                carry += Vector3.Distance(points[k], points[k - 1]);
-                if (carry < 3.6) continue;
-                carry = 0;
-                target.ico(points[k].x, points[k].y, points[k].z, lane.open ? .55 : .4, lane.open ? '#fff2a8' : '#5a6274');
+        const open = new Geo({ vary: 0 }), closed = new Geo({ vary: 0 }), pads = new Geo({ vary: .03, seed: 4 });
+        let continuous = true;
+        for (let i = 1; i < NODES.length; i++) {
+            continuous = continuous && this.unlocked.has(i);
+            for (let k = 1; k < 13; k++) {
+                const p = pathPoint(i - 1 + k / 13);
+                (continuous ? open : closed).ico(p.x, p.y, p.z, continuous ? .78 : .55, continuous ? '#ffe199' : '#bad6ff');
             }
         }
         NODES.forEach((node, i) => {
@@ -209,76 +214,37 @@ export class Overworld {
             }
         });
         this.pathOpen = open.empty ? null : open.build('lanes-open', this.stage.scene, this.stage.glowMaterial('#fff2a8', 1));
-        this.pathSecret = secret.empty ? null : secret.build('lanes-secret', this.stage.scene, this.stage.glowMaterial('#7dffb0', 1.2));
-        for (const mesh of [this.pathOpen, this.pathSecret]) if (mesh) this.stage.addGlow(mesh);
-        this.pathClosed = closed.empty ? null : closed.build('lanes-closed', this.stage.scene, this.stage.flat);
+        if (this.pathOpen) this.stage.addGlow(this.pathOpen);
+        this.pathClosed = closed.empty ? null : closed.build('lanes-closed', this.stage.scene, this.stage.glowMaterial('#ffffff', 1));
         this.pads = pads.build('pads', this.stage.scene, this.stage.glowMaterial('#ffffff', .9));
     }
 
-    /** Neighbours over open lanes: [{ index, path }] (path oriented from here). */
-    neighbours(index) {
-        const result = [];
-        for (const lane of this.lanes()) {
-            if (!lane.open || lane.from < 0) continue;
-            const points = this.paths.get(lane.from + '>' + lane.to);
-            if (lane.from === index && this.unlocked.has(lane.to)) result.push({ index: lane.to, path: points });
-            if (lane.to === index && this.unlocked.has(lane.from)) result.push({ index: lane.from, path: [...points].reverse() });
-        }
-        return result;
-    }
-
-    /** The lane in a screen direction (dx right, dy down): true when the ship flies, false when there is none. */
-    step(dx, dy) {
-        if (this.route) return true;
-        const here = at(this.index).pad;
-        let best = null, bestScore = .35;
-        for (const n of this.neighbours(this.index)) {
-            const to = at(n.index).pad;
-            const vx = to.x - here.x, vz = to.z - here.z, length = Math.hypot(vx, vz) || 1;
-            const score = (vx * dx - vz * dy) / length;
-            if (score > bestScore) { bestScore = score; best = n; }
-        }
-        if (!best) return false;
-        this.travel(best.index, best.path);
-        return true;
-    }
-
-    /** Flies to any unlocked planet (badge click): along a lane when there is one, else straight. */
     go(target) {
-        if (target === this.index || this.route || !this.unlocked.has(target)) return;
-        const direct = this.neighbours(this.index).find(n => n.index === target);
-        this.travel(target, direct?.path ?? this.curve(this.index, target, false));
-    }
-
-    travel(target, points) {
-        this.route = { points: points.map(p => p.add(new Vector3(0, 3, 0))), u: 0, target };
+        if (!NODES[target] || target === (this.route?.target ?? this.index)) return;
+        this.route = { target, speed: 2.9 + Math.abs(target - this.location) * .85 };
         this.onMove?.(target);
     }
 
     tick(dt) {
         this.time += dt;
+        for (let i = 0; i < this.planets.length; i++) {
+            this.planets[i].rotation.y += dt * (i === this.index ? .115 : .04);
+        }
         if (this.route) {
-            const r = this.route;
-            r.u += dt * 42;
-            let length = 0, i = 1;
-            for (; i < r.points.length; i++) {
-                const segment = Vector3.Distance(r.points[i - 1], r.points[i]);
-                if (length + segment >= r.u) break;
-                length += segment;
-            }
-            if (i >= r.points.length) {
-                this.index = r.target;
-                this.position.copyFrom(r.points[r.points.length - 1]);
+            const { target, speed } = this.route;
+            const delta = target - this.location;
+            const direction = Math.sign(delta);
+            this.location += direction * Math.min(Math.abs(delta), dt * speed);
+            const next = pathPoint(this.location);
+            const turn = direction * Math.PI / 2 - this.heading;
+            this.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
+            this.bank = -.42 * Math.sin(turn);
+            this.pitch = -Math.atan2(next.y - this.position.y, Math.abs(next.x - this.position.x)) * .7;
+            this.position = next;
+            if (Math.abs(delta) <= dt * speed) {
+                this.index = target;
                 this.route = null;
-                this.onArrive?.(this.index);
-            } else {
-                const a = r.points[i - 1], b = r.points[i];
-                Vector3.LerpToRef(a, b, (r.u - length) / Math.max(.001, Vector3.Distance(a, b)), this.position);
-                const heading = Math.atan2(b.x - a.x, b.z - a.z);
-                const turn = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
-                this.heading += turn * Math.min(1, dt * 6);
-                this.bank = -turn * 2.5;
-                this.pitch = -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
+                this.onArrive?.(target);
             }
         } else {
             this.bank = (this.bank ?? 0) * .9;
@@ -286,21 +252,33 @@ export class Overworld {
             this.heading += dt * .3;
         }
         const bob = Math.sin(this.time * 2.2) * .5;
-        this.ship.place(this.position.add(new Vector3(0, bob, 0)), this.heading, this.pitch ?? 0, this.bank ?? 0, null, this.route ? 1 : 0);
-        const desired = this.position.add(new Vector3(-10, 62, -70));
-        const look = this.position.add(new Vector3(4, -14, 24));
-        if (!this.cam) this.cam = { eye: desired.clone(), look: look.clone() };
-        Vector3.LerpToRef(this.cam.eye, desired, Math.min(1, dt * 2.5), this.cam.eye);
-        Vector3.LerpToRef(this.cam.look, look, Math.min(1, dt * 3), this.cam.look);
-        this.stage.view(this.cam.eye, this.cam.look, 0, .95);
+        this.ship.place(this.position.add(new Vector3(0, 6 + bob, 0)), this.heading, this.pitch ?? 0, this.bank ?? 0, null, this.route ? 1 : 0);
+        // Fit the chain between the header and briefing. Pan with the ship when the labels need more room.
+        const area = this.areaHeight || innerHeight * .52;
+        const scale = Math.min(innerWidth / (NODES.at(-1).center.x * 2 + 88), area / 104);
+        const pixels = Math.min(area / 98, Math.max(scale, 115 / spacing));
+        const halfWidth = innerWidth / (2 * pixels);
+        const limit = Math.max(0, NODES.at(-1).center.x + 42 - halfWidth);
+        const x = Math.max(-limit, Math.min(limit, this.position.x));
+        const distance = Math.min(innerWidth, innerHeight) / (2 * pixels * Math.tan(.38));
+        const offset = ((this.areaTop || 0) + area / 2 - innerHeight / 2) / pixels + 5;
+        const look = new Vector3(x, offset * .96, offset * .28);
+        const eye = look.add(new Vector3(0, distance * .28, -distance * .96));
+        this.stage.view(eye, look, 0, .76);
+        const unit = 2400 * Math.tan(.38) / Math.min(innerWidth, innerHeight);
+        const size = unit * Math.max(innerWidth / 16, innerHeight / 9) * 1.06;
+        this.nebula.scaling.set(size * 16, size * 9, 1);
+        this.nebula.position.x = -x * .1 + Math.sin(this.time * .08) * 9;
     }
 
     badges() {
-        return NODES.map(node => this.stage.project(node.pad.add(new Vector3(0, 6, 0))));
+        return NODES.map(node => this.stage.project(node.label));
     }
 
     dispose() {
-        for (const mesh of [this.mesh, this.nebula, this.glowMesh, this.pathOpen, this.pathSecret, this.pathClosed, this.pads]) mesh?.dispose();
+        this.resize.disconnect();
+        this.nebula.dispose(false, true);
+        for (const mesh of [this.mesh, this.glowMesh, this.pathOpen, this.pathClosed, this.pads, ...this.planets]) mesh?.dispose();
         this.ship.dispose();
     }
 }

@@ -51,6 +51,10 @@ export class Nav {
     key(event) {
         if (!this.enabled || !this.root) return;
         const typing = event.target.matches?.('input,select,textarea');
+        if (event.repeat && !typing && ['Escape','Backspace','Enter','NumpadEnter','Space'].includes(event.code)) {
+            event.preventDefault();
+            return;
+        }
         const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
         if (this.lastDevice !== 'keyboard') { this.lastDevice = 'keyboard'; this.onDevice?.(this.lastDevice); }
         if (typing && !['ArrowUp', 'ArrowDown', 'Escape', 'Enter'].includes(event.code) && !(event.code === 'Tab')) return;
@@ -67,6 +71,9 @@ export class Nav {
             event.preventDefault();
             event.stopPropagation();
             this.back();
+        } else if (event.code === 'KeyX' && this.handlers.extra && !typing) {
+            event.preventDefault();
+            this.handlers.extra();
         } else if (event.code === 'KeyY' || event.code === 'KeyT') {
             if (!typing && this.handlers.secondary) { event.preventDefault(); this.handlers.secondary(); }
         }
@@ -132,6 +139,7 @@ export class Nav {
         } else this.held = null;
         if (edge(0)) this.activate();
         if (edge(1)) this.back();
+        if (edge(2)) this.handlers.extra?.();
         if (edge(3) && this.handlers.secondary) this.handlers.secondary();
         this.padPrevious = pad.buttons.map(b => b.pressed);
     }

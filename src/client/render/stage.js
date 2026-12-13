@@ -9,7 +9,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
-import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Matrix, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -40,7 +40,7 @@ void main() {
     float h = d.y;
     vec3 col = mix(horizon, middle, smoothstep(0.0, 0.22, h));
     col = mix(col, top, smoothstep(0.22, 0.85, h));
-    col = mix(col, bottom, smoothstep(0.0, -0.25, h));
+    col = mix(col, bottom, 1.0 - smoothstep(-0.25, 0.0, h));
     float s = max(dot(d, normalize(sunDir)), 0.0);
     col += sunColor * (smoothstep(1.0 - 0.0009 * sunSize, 1.0 - 0.0006 * sunSize, s) * 1.4 + pow(s, 14.0) * 0.42 + pow(s, 3.0) * 0.14);
     if (stars > 0.0) {
@@ -49,7 +49,18 @@ void main() {
         col += vec3(st * stars * smoothstep(-0.2, 0.25, h));
     }
     col = mix(col, vec3(1.0), flash);
+    #ifdef LINEAR_POST
+    // Theme colours are sRGB. The post pipeline applies display gamma itself.
+    col *= col;
+    #endif
     gl_FragColor = vec4(col, 1.0);
+}`;
+
+// Also used by projected shadows to sample the same surface.
+export const waterWaves = `
+float waves(vec2 p) {
+    return sin(p.x * 0.11 + time * 1.3) * 0.55 + sin(p.y * 0.083 - time * 1.1 + p.x * 0.03) * 0.75
+         + sin((p.x + p.y) * 0.19 + time * 2.1) * 0.25 + sin((p.x - p.y) * 0.05 + time * 0.7) * 0.6;
 }`;
 
 Effect.ShadersStore.vwWaterVertexShader = `
@@ -58,10 +69,7 @@ attribute vec3 position;
 uniform mat4 world; uniform mat4 viewProjection;
 uniform float time; uniform float level; uniform float amplitude;
 varying vec3 vWorld;
-float waves(vec2 p) {
-    return sin(p.x * 0.11 + time * 1.3) * 0.55 + sin(p.y * 0.083 - time * 1.1 + p.x * 0.03) * 0.75
-         + sin((p.x + p.y) * 0.19 + time * 2.1) * 0.25 + sin((p.x - p.y) * 0.05 + time * 0.7) * 0.6;
-}
+${waterWaves}
 void main() {
     vec4 w = world * vec4(position, 1.0);
     w.y = level + waves(w.xz) * amplitude;
@@ -73,24 +81,62 @@ Effect.ShadersStore.vwWaterFragmentShader = `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 uniform vec3 deep; uniform vec3 shallow; uniform vec3 foam; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 skyColor;
-uniform vec3 eye; uniform vec3 fogColor; uniform float fogDensity; uniform float level; uniform float amplitude; uniform float flash;
+uniform vec4 overpass;
+uniform vec3 eye; uniform vec3 fogColor; uniform float fogDensity; uniform float level; uniform float amplitude; uniform float flash; uniform float time;
 varying vec3 vWorld;
+float eddy(vec2 p) {
+    vec3 h = fract(p.xyx * vec3(.1031, .11369, .13787));
+    h += dot(h, h.yzx + 19.19);
+    return fract((h.x + h.y) * h.z);
+}
+float wavelets(vec2 p) {
+    vec2 cell = floor(p), f = fract(p);
+    float s = 1.;
+    if (f.x + f.y > 1.) { cell += 1.; f = 1. - f; s = -1.; }
+    return (1. - f.x - f.y) * eddy(cell) + f.x * eddy(cell + vec2(s, 0.)) + f.y * eddy(cell + vec2(0., s));
+}
 void main() {
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     if (n.y < 0.0) n = -n;
     vec3 v = normalize(eye - vWorld);
+    float dist = length(eye - vWorld);
+    float nearWater = 1.0 - smoothstep(28.0, 115.0, dist);
+    // Break the big facets with two crossing currents. Attenuate the short
+    // ripples towards the horizon so they never shimmer at flight speed.
+    vec2 p = vWorld.xz;
+    float swell = (vWorld.y - level) / max(amplitude, 0.01);
+    float current = 0.;
+    if (nearWater > .001) {
+        float ripple = sin(dot(p, vec2(.55, 1.26)) + time * 1.3 + 4.1 * swell);
+        float swirl = wavelets(vec2(.38 * p.x + .21 * p.y + swell, 1.57 * p.y - .16 * p.x - .86 * time + ripple * .59));
+        current = ((swirl - .5) * 1.78 + ripple * .2) * nearWater;
+    }
+    n = normalize(vec3(n.x * 2.3 + .15 * current, n.y, n.z * 2.3 + .14 * current));
     vec3 l = normalize(sunDir);
     float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    float crest = smoothstep(0.55, 1.6, (vWorld.y - level) / max(amplitude, 0.01));
-    vec3 col = mix(deep, shallow, 0.35 + 0.65 * max(dot(n, l), 0.0));
-    col = mix(col, skyColor, fres * 0.32);
-    col = mix(col, foam, crest * 0.4);
-    float spec = pow(max(dot(reflect(-l, n), v), 0.0), 70.0);
-    col += sunColor * spec * 0.6;
-    float dist = length(eye - vWorld);
+    float illumination = max(dot(n, l), 0.0);
+    float depth = clamp(.1 + .5 * illumination + .24 * swell + current * .09, 0., 1.);
+    vec3 col = mix(deep * vec3(.57, .68, .87), shallow, depth);
+    col = mix(col, skyColor, fres * .48);
+    float crest = smoothstep(.34, 1.5, swell);
+    float fleck = smoothstep(.55, .91, current) * (.17 + .39 * crest);
+    col = mix(col, foam, crest * .18 + fleck);
+    float spec = pow(max(dot(reflect(-l, n), v), 0.0), 87.0);
+    col += sunColor * spec * (.53 + .49 * current);
+    if (overpass.w > 0.) {
+        vec2 local = p - overpass.xy;
+        float along = dot(local, overpass.zw);
+        float across = dot(local, vec2(overpass.w, -overpass.z));
+        float offset = max(0., 19. - .014 * across * across);
+        float shadow = 1. - smoothstep(7., 13., abs(along + offset + swell + current));
+        col *= mix(vec3(1.), vec3(.45, .57, .81), shadow);
+    }
     float f = exp(-pow(dist * fogDensity, 2.0));
     col = mix(fogColor, col, clamp(f, 0.0, 1.0));
     col = mix(col, vec3(1.0), flash);
+    #ifdef LINEAR_POST
+    col *= col;
+    #endif
     gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -166,7 +212,8 @@ export class Stage {
         this.sky.infiniteDistance = true;
         this.sky.isPickable = false;
         this.skyMaterial = new ShaderMaterial('skyMat', scene, { vertex: 'vwSky', fragment: 'vwSky' },
-            { attributes: ['position'], uniforms: ['worldViewProjection', 'top', 'middle', 'horizon', 'bottom', 'sunDir', 'sunColor', 'sunSize', 'stars', 'flash'] });
+            { attributes: ['position'], defines: this.pipeline ? ['#define LINEAR_POST'] : [],
+                uniforms: ['worldViewProjection', 'top', 'middle', 'horizon', 'bottom', 'sunDir', 'sunColor', 'sunSize', 'stars', 'flash'] });
         this.skyMaterial.backFaceCulling = false;
         this.skyMaterial.disableDepthWrite = true;
         this.sky.material = this.skyMaterial;
@@ -211,6 +258,10 @@ export class Stage {
         if (!this.glowIncluded.has(mesh)) {
             this.glowIncluded.add(mesh);
             this.glow.addIncludedOnlyMesh(mesh);
+            mesh.onDisposeObservable.addOnce(() => {
+                this.glowIncluded.delete(mesh);
+                this.glow.removeIncludedOnlyMesh(mesh);
+            });
         }
         return mesh;
     }
@@ -250,10 +301,12 @@ export class Stage {
     }
 
     buildWater(water) {
-        this.water?.dispose();
+        this.water?.dispose(false, true);
         this.water = null;
+        this.waterMaterial = null;
         if (!water) return;
         const size = 1400, cells = this.quality === 'low' ? 70 : 110;
+        this.waterStep = size / cells;
         const positions = [], indices = [];
         for (let z = 0; z <= cells; z++)
             for (let x = 0; x <= cells; x++) positions.push((x / cells - .5) * size, 0, (z / cells - .5) * size);
@@ -271,6 +324,7 @@ export class Stage {
         mesh.isPickable = false;
         const material = this.waterMaterial = new ShaderMaterial('waterMat', this.scene, { vertex: 'vwWater', fragment: 'vwWater' }, {
             attributes: ['position'],
+            defines: this.pipeline ? ['#define LINEAR_POST'] : [],
             uniforms: ['world', 'viewProjection', 'time', 'level', 'amplitude', 'deep', 'shallow', 'foam', 'sunDir', 'sunColor', 'skyColor', 'eye', 'fogColor', 'fogDensity', 'flash']
         });
         material.backFaceCulling = false;
@@ -280,6 +334,7 @@ export class Stage {
         material.setColor3('skyColor', color3(water.sky ?? this.theme.sky.horizon));
         material.setFloat('level', water.level ?? 0);
         material.setFloat('amplitude', water.amplitude ?? .6);
+        material.setVector4('overpass', Vector4.Zero());
         material.setFloat('flash', 0);
         mesh.material = material;
         this.waterLevel = water.level ?? 0;
@@ -291,29 +346,40 @@ export class Stage {
         const random = rng(theme.seed ?? 5);
         if (theme.mountains) {
             const spec = theme.mountains;
-            const geo = new Geo({ vary: .05, seed: 3 });
+            const geo = new Geo({ vary: .023, seed: 3 });
             const rings = spec.rings ?? [{ radius: 1500, height: spec.height ?? 260, color: spec.color, color2: spec.color2 ?? spec.color, count: 64 }];
             for (const ring of rings) {
-                const count = ring.count ?? 60;
-                const heights = Array.from({ length: count }, () => ring.height * (.35 + random() * .65));
+                // Continuous ridge with a distant saddle, an uneven snow line
+                // and a second set of foothills. Shared vertices close the horizon.
+                const count = (ring.count ?? 60) * 2;
+                const step = Math.PI * 2 / count;
+                const phase = random() * Math.PI * 2;
+                const ridge = Array.from({ length: count }, (_, i) => {
+                    const angle = (i + random() * .55) * step;
+                    const h = ring.height * (.44 + .17 * Math.sin(4 * angle + phase)
+                        + .09 * Math.cos(11 * angle - phase) + random() * .39);
+                    const r = ring.radius * (.98 + random() * .04);
+                    const at = (turn, scale, y) => [Math.cos(angle + turn * step) * r * scale, y, Math.sin(angle + turn * step) * r * scale];
+                    const cap = Math.max(0, h - ring.height * (.6 + .15 * random()));
+                    return {
+                        peak: at(0, 1, h),
+                        cap: at(cap > 0 ? random() * .32 : 0, 1 - cap / r * .21, h - cap),
+                        spur: at(random() * .64 - .32, .94 + .03 * random(), h * (.32 + .3 * random())),
+                        foot: at(-.35, .89, -65), center: at(0, 1.7, h * .4)
+                    };
+                });
+                const hazy = mix(ring.color2, theme.fog.color, .33);
+                const shaded = mix(ring.color, theme.sky.top, .16);
                 for (let i = 0; i < count; i++) {
-                    const a0 = i / count * Math.PI * 2, a1 = (i + 1) / count * Math.PI * 2, am = (a0 + a1) / 2;
-                    const r = ring.radius * (1 + (random() - .5) * .08);
-                    const h = heights[i];
-                    const peak = [Math.cos(am) * r * .985, h, Math.sin(am) * r * .985];
-                    const left = [Math.cos(a0 - .02) * r, -20, Math.sin(a0 - .02) * r];
-                    const right = [Math.cos(a1 + .02) * r, -20, Math.sin(a1 + .02) * r];
-                    const shoulder = [Math.cos(a0 + .3 / count) * r, h * (.45 + random() * .3), Math.sin(a0 + .3 / count) * r];
-                    const center = [Math.cos(am) * r * 1.4, h * .3, Math.sin(am) * r * 1.4];
-                    const low = mix(ring.color, ring.color2, .7);
-                    geo.tri(left, shoulder, peak, mix(ring.color, ring.color2, random() * .5), center);
-                    geo.tri(left, peak, right, ring.color, center);
-                    if (ring.snow && h > ring.height * .75) {
-                        const cap = [peak[0], peak[1] - h * .18, peak[2]];
-                        geo.tri([cap[0] + Math.sin(am) * 30, cap[1], cap[2] - Math.cos(am) * 30], [cap[0] - Math.sin(am) * 30, cap[1], cap[2] + Math.cos(am) * 30],
-                            [peak[0] * 0.996, peak[1] + 1, peak[2] * 0.996], ring.snow, center);
-                    }
-                    geo.tri(left, right, [Math.cos(am) * r * 1.01, -20, Math.sin(am) * r * 1.01], low, center);
+                    const a = ridge[i], b = ridge[(i + 1) % count];
+                    const lit = mix(ring.color, ring.color2, .24 + random() * .76);
+                    const dim = mix(shaded, ring.color, random() * .75);
+                    geo.tri(a.foot, a.spur, b.spur, mix(dim, hazy, .62), a.center);
+                    geo.tri(a.foot, b.foot, b.spur, mix(lit, hazy, .66), a.center);
+                    geo.tri(a.spur, a.cap, b.cap, dim, a.center);
+                    geo.tri(a.spur, b.spur, b.cap, lit, a.center);
+                    geo.tri(a.cap, a.peak, b.peak, ring.snow ? mix(dim, ring.snow, .63) : dim, a.center);
+                    geo.tri(a.cap, b.peak, b.cap, ring.snow ?? lit, a.center);
                 }
             }
             const mesh = geo.build('mountains', this.scene, this.unlit);
@@ -368,7 +434,7 @@ export class Stage {
         this.backdrop.position.set(eye.x, 0, eye.z);
         this.skyMaterial.setFloat('flash', this.flash * .8);
         if (this.water) {
-            const step = 1400 / 110;
+            const step = this.waterStep;
             this.water.position.set(Math.round(eye.x / step) * step, 0, Math.round(eye.z / step) * step);
             const m = this.waterMaterial;
             m.setFloat('time', this.time);

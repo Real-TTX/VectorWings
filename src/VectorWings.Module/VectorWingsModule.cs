@@ -21,7 +21,7 @@ public sealed class VectorWingsModule : IGameModule
 
     public GameInfo Info { get; } = new("vectorwings", "VectorWings",
         "Low-Poly-Weltraumshooter: Koop-Kampagne mit Bossen und Smart-Bomben, Kernjagd-Duelle in der Arena.",
-        Version, Protocol, "0.3.0", "#ff8a3d", "img/cover.jpg", "img/mark.svg");
+        Version, Protocol, "0.3.0", "#ff8a3d", "img/story.jpg", "img/mark.svg");
 
     public IReadOnlyList<AdminLink> Admin { get; } =
         [new("VectorWings", "/Admin/VectorWings", "dashboard")];
@@ -80,7 +80,7 @@ public sealed class VectorWingsModule : IGameModule
     {
         var profile = await services.GetRequiredService<ProgressStore>().ProfileAsync(accountId, ct);
         return profile.Matches == 0 ? null : new GameProfile(profile.Missions + 1,
-            $"{profile.Missions}/4 Missionen · {profile.Medals.Length} Medaillen · {profile.BestScore:N0} Punkte");
+            $"{profile.Missions}/{Levels.Missions.Count} Missionen · {profile.Medals.Length} Medaillen · {profile.BestScore:N0} Punkte");
     }
 
     public async Task AccountDeletedAsync(IServiceProvider services, long accountId, CancellationToken ct)

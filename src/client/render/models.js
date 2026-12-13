@@ -14,6 +14,65 @@ export const SHIPS = [
 ];
 
 const WHITE = '#eef2f7', LIGHT = '#c9d3df', GREY = '#8d99a8', DARK = '#2b3140', NAVY = '#263f86', GLASS = '#1d3563', GLASS_HI = '#5b86c4';
+const COBALT = '#305bd0', INK = '#101c3d';
+
+// Each outlet is cut into the engine casing. Shroud, bevel, throat and hot core
+// join the two existing ship meshes so the number of pods doesn't add draw calls.
+function nozzle(geo, glow, origin, radius, sides) {
+    const ring = (i, r, depth) => {
+        const a = (i + .5) * 2 * Math.PI / sides;
+        return [origin.x + Math.cos(a) * radius * r, origin.y + Math.sin(a) * radius * r, origin.z + radius * depth];
+    };
+    const inside = [origin.x, origin.y, origin.z + radius];
+    for (let i = 0; i < sides; i++) {
+        const rim = (mesh, r1, z1, r2, z2, color) =>
+            mesh.quad(ring(i, r1, z1), ring(i + 1, r1, z1), ring(i + 1, r2, z2), ring(i, r2, z2), color, inside);
+        rim(geo, 1, 1, 1.08, .74, DARK);
+        rim(geo, 1.08, .74, 1.02, .22, i % 2 ? STEEL : GREY);
+        rim(geo, 1.02, .22, .92, 0, i % 2 ? LIGHT : GREY);
+        rim(geo, .92, 0, .74, 0, INK);
+        rim(geo, .74, 0, .68, .14, COBALT);
+        rim(glow, .68, .14, .49, .14, '#20baff');
+        glow.tri(ring(i, .49, .14), ring(i + 1, .49, .14), ring(0, 0, .14), '#dcffff', inside);
+    }
+}
+
+// A swept fin with a faceted leading edge, inset stripe and bevelled cap.
+function stabilizer(g, accent) {
+    g.plate([[0, .72], [.91, -.2], [.97, -.5], [0, -.62]], .105, NAVY, { edge: COBALT, under: INK });
+    for (const sign of [-1, 1]) {
+        g.at({ sy: sign }, f => {
+            f.tri([0, .054, .72], [.9, .054, -.2], [0, .135, -.29], COBALT, [0, 0, 0]);
+            f.tri([0, .135, -.29], [.9, .054, -.2], [0, .054, -.62], NAVY, [0, 0, 0]);
+            f.quad([.64, .057, -.48], [.84, .057, -.29], [.81, .057, -.45], [.72, .057, -.53], accent, [0, 0, 0]);
+        });
+    }
+}
+
+// A tapered wing with a folded upper skin. The markings follow the fold, including
+// at the tip, without a second overlapping surface or texture samples.
+function lanceWing(g, accent) {
+    g.plate([[.3, .88], [.99, .16], [1.01, -1.42], [.3, -1.48]], .18, LIGHT, { y: -.05, under: NAVY, edge: STEEL });
+    const tip = [3.15, -.31, -1.88], inside = [1.25, 0, -.81];
+    const section = t => [[1, .06, .18], [1, .235, -.69], [1, .018, -1.37], [1, -.15, -1.37], [1, -.07, .18]]
+        .map(p => p.map((c, i) => c + (tip[i] - c) * t));
+    let a = section(0);
+    for (const [t, leading, trailing] of [[.59, WHITE, '#beccea'], [.63, NAVY, INK], [.71, accent, shade(accent, .78)],
+        [.91, WHITE, LIGHT], [1, COBALT, NAVY]]) {
+        const b = section(t);
+        g.quad(a[0], b[0], b[1], a[1], leading, inside);
+        g.quad(a[1], b[1], b[2], a[2], trailing, inside);
+        a = b;
+    }
+    const root = section(0);
+    g.tri(root[2], tip, root[3], INK, inside);
+    g.tri(root[3], tip, root[4], NAVY, [1.2, .07, -.5]);
+    g.tri(root[4], tip, root[0], LIGHT, inside);
+    g.at({ y: .13, roll: -.16 }, f => {
+        f.plate([[1.1, -1.33], [2.41, -1.66], [2.41, -1.79], [1.14, -1.62]], .068, LIGHT, { y: -.024, edge: GREY });
+        f.plate([[1.17, -1.38], [1.51, -1.47], [1.51, -1.58], [1.17, -1.54]], .04, NAVY, { y: .023 });
+    });
+}
 
 function torus(geo, radius, tube, segments, sides, color, colorOf) {
     for (let i = 0; i < segments; i++) {
@@ -38,39 +97,44 @@ function fuselageColors(top, side, belly, accent, accentRings = []) {
 /** Builds one player ship. Returns the root node with body + glow meshes and the hard points. */
 export function buildShip(stage, design, slot, name = 'ship') {
     const accent = TEAM[slot % 4];
-    const accentDark = shade(accent, .72);
     const geo = new Geo({ vary: .035, seed: 11 + design });
     const glow = new Geo({ vary: 0 });
     const engines = [];
     let muzzles, wingtips;
 
     if (design === 0) {
-        // VW-3 Lanze: hexagonal fuselage, cranked delta wings, canted wingtip fins, two engine pods.
+        // VW-3 Lanze: cranked delta wings and a pair of tall blue nacelles.
         geo.loft([
             { z: 2.5, w: 0, h: 0, y: -.02 }, { z: 1.85, w: .42, h: .34 }, { z: 1.0, w: .78, h: .6, y: .04 },
             { z: -.2, w: .98, h: .74, y: .06 }, { z: -1.3, w: .86, h: .62 }, { z: -1.95, w: .58, h: .44 }
         ], 6, WHITE, { colors: fuselageColors(WHITE, LIGHT, NAVY, accent, [1]) });
         geo.loft([{ z: 1.5, w: 0, h: 0, y: .3 }, { z: .95, w: .44, h: .38, y: .38 }, { z: .05, w: .5, h: .42, y: .42 }, { z: -.55, w: 0, h: 0, y: .3 }],
             6, GLASS, { colors: (r, f) => (f === 0 || f === 1) && r === 1 ? GLASS_HI : GLASS });
-        geo.mirror((g, side) => {
-            g.plate([[.35, .65], [1.25, -.35], [2.45, -1.05], [2.5, -1.42], [1.2, -1.45], [.4, -1.35]], .13, WHITE, { y: -.08, under: NAVY, edge: LIGHT });
-            g.plate([[1.15, -.28], [2.38, -1.0], [2.4, -1.13], [1.1, -.45]], .02, accent, { y: -.005 });
-            g.at({ x: 2.47, y: -.06, z: -1.12, roll: -.75 }, f => f.plate([[0, .3], [.5, -.3], [.5, -.5], [0, -.5]], .09, accent, { edge: accentDark }));
-            g.at({ x: .82, y: -.02, z: -1.0 }, e => {
-                e.loft([{ z: .75, w: 0, h: 0 }, { z: .45, w: .44, h: .44 }, { z: -.6, w: .56, h: .56 }, { z: -1.15, w: .5, h: .5 }], 8, LIGHT,
-                    { colors: (r, f) => r === 2 ? GREY : (f >= 4 && f <= 6 ? GREY : LIGHT) });
-                e.cylinder(0, 0, -1.2, .24, .14, 8, DARK);
+        geo.mirror(g => {
+            lanceWing(g, accent);
+            g.at({ x: .82, y: -.02 }, e => {
+                e.loft([{ z: .95, w: 0, h: 0 }, { z: .05, w: .52, h: .55 }, { z: -1.05, w: .84, h: .9 },
+                    { z: -1.8, w: .78, h: .85 }, { z: -2.05, w: .65, h: .66 }], 8, NAVY,
+                    { colors: (r, f) => r === 3 ? INK : f === 1 ? COBALT : f === 3 || f > 4 ? INK : NAVY });
+                e.at({ y: .29, z: -1.25, roll: 1.34 }, f => stabilizer(f, accent));
+                e.box(0, .01, -.08, .45, .36, .12, INK, { tx: .77 });
+                e.box(.28, .02, -1.38, .19, .23, .79, STEEL, { top: LIGHT, tx: .68 });
+                for (let i = 0; i < 3; i++) e.box(.31, .135, -1.26 - i * .15, .12, .028, .077, INK);
             });
-            g.at({ x: .45, y: -.05, z: 1.35 }, c => c.plate([[0, .25], [.55, -.05], [.55, -.18], [0, -.2]], .06, NAVY));
+            g.at({ x: .2, y: -.05, z: 1.35 }, c => c.plate([[0, .25], [.55, -.05], [.55, -.18], [0, -.2]], .06, NAVY));
             g.box(.55, -.18, .2, .22, .2, .7, DARK);
         });
-        geo.at({ x: 0, y: .42, z: -1.05, roll: Math.PI / 2 }, f => f.plate([[0, .35], [.62, -.45], [.62, -.75], [0, -.6]], .08, NAVY, { edge: accent }));
+        geo.loft([{ z: -.32, w: .28, h: .27, y: .34 }, { z: -1.2, w: .72, h: .45, y: .23 },
+            { z: -1.87, w: .6, h: .29, y: .19 }], 6, LIGHT, { colors: (r, f) => f < 2 ? WHITE : GREY });
+        geo.box(0, .03, -1.94, .46, .32, .15, STEEL, { tx: .8, back: INK });
+        for (let i = 0; i < 3; i++) geo.box(0, .105 - i * .085, -2.02, .305, .038, .034, GREY);
+        glow.box(0, .245, -1.897, .32, .05, .05, '#5ddfff');
         for (const side of [-1, 1]) {
-            glow.at({ x: .82 * side, y: -.02, z: -2.28, pitch: Math.PI / 2 }, g => g.cylinder(0, 0, 0, .2, .06, 8, '#4fd6ff'));
             engines.push(new Vector3(.82 * side, -.02, -2.3));
+            glow.box(1.37 * side, -.12, -1.65, .21, .044, .045, '#89ecff');
         }
         muzzles = [new Vector3(-.62, -.15, 1.0), new Vector3(.62, -.15, 1.0)];
-        wingtips = [new Vector3(-2.5, -.1, -1.4), new Vector3(2.5, -.1, -1.4)];
+        wingtips = [new Vector3(-3.04, -.29, -1.82), new Vector3(3.04, -.29, -1.82)];
     } else if (design === 1) {
         // VW-5 Sperber: long needle body, forward-swept wings, canards and canted twin tails, one big engine.
         geo.loft([
@@ -83,11 +147,17 @@ export function buildShip(stage, design, slot, name = 'ship') {
             g.plate([[.3, -1.25], [1.9, .1], [2.12, .05], [2.15, -.32], [.38, -1.85]], .11, WHITE, { y: -.1, under: DARK, edge: LIGHT });
             g.plate([[1.6, -.18], [2.1, .03], [2.12, -.1], [1.62, -.3]], .02, accent, { y: -.04 });
             g.at({ x: .3, y: -.04, z: 1.55 }, c => c.plate([[0, .2], [.62, -.12], [.62, -.24], [0, -.28]], .06, accent));
-            g.at({ x: .38, y: .25, z: -1.35, roll: Math.PI / 2 - .38 }, f => f.plate([[0, .3], [.85, -.4], [.85, -.62], [0, -.62]], .07, WHITE, { edge: accent }));
+            g.plate([[.4, -1.35], [1.32, -.55], [1.57, -.78], [.4, -1.86]], .036, NAVY, { y: -.027, edge: STEEL });
+            g.plate([[.68, -1.21], [1.19, -.77], [1.27, -.81], [.68, -1.35]], .017, accent, { y: 0 });
+            g.at({ x: .38, y: .11, z: -1.48, roll: 1.04 }, f => stabilizer(f, accent));
+            g.loft([{ z: -.51, x: .25, w: 0, h: 0 }, { z: -1.46, x: .408, w: .34, h: .42 },
+                { z: -1.99, x: .45, w: .21, h: .24 }], 6, LIGHT, { colors: fuselageColors(WHITE, LIGHT, STEEL, accent) });
             g.at({ x: 2.12, y: -.1, z: -.15, roll: .5 }, f => f.plate([[0, .2], [.36, -.1], [.36, -.2], [0, -.25]], .05, accent));
         });
-        geo.at({ z: -2.1, pitch: Math.PI / 2 }, g => g.cylinder(0, 0, 0, .42, .2, 10, GREY));
-        glow.at({ z: -2.25, pitch: Math.PI / 2 }, g => g.cylinder(0, 0, 0, .3, .06, 10, '#4fd6ff'));
+        geo.loft([{ z: -.8, w: .69, h: .63 }, { z: -1.58, w: .92, h: .85 }, { z: -1.94, w: .82, h: .8 }], 8, DARK,
+            { colors: (r, f) => r === 1 ? STEEL : f === 1 ? WHITE : NAVY });
+        for (let i = 0; i < 4; i++) geo.box(0, .334 + .017 * i, -1.12 - i * .135, .23, .052, .08, DARK);
+        for (const s of [-1, 1]) glow.box(.448 * s, 0, -2, .084, .115, .052, '#4fd6ff');
         engines.push(new Vector3(0, 0, -2.3));
         muzzles = [new Vector3(-.45, -.12, 1.3), new Vector3(.45, -.12, 1.3)];
         wingtips = [new Vector3(-2.15, -.1, -.2), new Vector3(2.15, -.1, -.2)];
@@ -105,31 +175,39 @@ export function buildShip(stage, design, slot, name = 'ship') {
             g.at({ x: 1.72, y: -.33, z: -.55, roll: .3 }, w => {
                 w.plate([[0, .2], [1.0, -.4], [1.05, -.75], [0, -.65]], .13, WHITE, { under: GREY, edge: LIGHT });
                 w.plate([[.1, .12], [.95, -.4], [.98, -.5], [.1, -.05]], .02, accent, { y: .075 });
+                w.plate([[.26, -.25], [.94, -.61], [.99, -.77], [.26, -.68]], .07, NAVY, { y: .092, edge: COBALT });
             });
             for (const x of [1.15, 1.82]) {
                 g.at({ x, y: -.42, z: -.85 }, e => {
-                    e.loft([{ z: .55, w: 0, h: 0 }, { z: .3, w: .36, h: .36 }, { z: -.7, w: .42, h: .42 }, { z: -.95, w: .36, h: .36 }], 8, LIGHT,
-                        { colors: (r, f) => r === 2 ? GREY : LIGHT });
+                    e.loft([{ z: .84, w: 0, h: 0 }, { z: .41, w: .49, h: .51 }, { z: -.48, w: .63, h: .64 }, { z: -.89, w: .48, h: .5 }], 8, LIGHT,
+                        { colors: (r, f) => r === 2 ? STEEL : f === 1 ? WHITE : NAVY });
+                    e.box(0, .26, -.24, .208, .105, .52, STEEL, { top: accent, tx: .77 });
                 });
             }
-            g.at({ x: .7, y: .38, z: -1.5, roll: Math.PI / 2 - .2 }, f => f.plate([[0, .3], [.55, -.3], [.55, -.55], [0, -.5]], .08, accent));
+            g.box(.65, .025, -1.17, .46, .52, 1.48, STEEL, { top: LIGHT, tx: .68, tz: .77 });
+            g.at({ x: .67, y: .24, z: -1.41, roll: 1.33, sx: .87, sy: 1.45 }, f => stabilizer(f, accent));
+            g.box(.65, .02, -1.91, .348, .29, .095, INK);
         });
+        geo.box(0, .07, -2.08, .74, .49, .24, DARK, { top: LIGHT, tx: .68 });
+        for (let i = 0; i < 4; i++) geo.box(0, .182 - i * .09, -2.22, .45 + i * .05, .035, .06, STEEL);
+        for (const side of [-1, 1]) glow.box(.65 * side, .032, -1.966, .196, .072, .04, '#4fd6ff');
         for (const side of [-1, 1]) for (const x of [1.15, 1.82]) {
-            const y = x > 1.5 ? -.42 : -.42;
-            glow.at({ x: x * side, y, z: -1.85, pitch: Math.PI / 2 }, g => g.cylinder(0, 0, 0, .15, .05, 8, '#4fd6ff'));
-            engines.push(new Vector3(x * side, y, -1.9));
+            engines.push(new Vector3(x * side, -.42, -1.9));
         }
         muzzles = [new Vector3(-.7, -.2, 1.1), new Vector3(.7, -.2, 1.1)];
-        wingtips = [new Vector3(-2.8, -.15, -1.0), new Vector3(2.8, -.15, -1.0)];
+        wingtips = [new Vector3(-2.68, -.018, -1.28), new Vector3(2.68, -.018, -1.28)];
     }
 
+    const nozzleRadius = [.32, .42, .248][design];
+    for (const engine of engines) nozzle(geo, glow, engine, nozzleRadius, stage.quality === 'low' ? 8 : 12);
+    for (const tip of wingtips) glow.box(tip.x, tip.y, tip.z, .097, .066, .116, '#94ecff');
     const root = new TransformNode(name, stage.scene);
     const body = geo.build(name + '-body', stage.scene, stage.flatShiny);
     body.parent = root;
     const glowMesh = glow.build(name + '-glow', stage.scene, stage.unlit);
     glowMesh.parent = root;
     stage.addGlow(glowMesh);
-    return { root, body, glow: glowMesh, engines, muzzles, wingtips, accent };
+    return { root, body, glow: glowMesh, engines, muzzles, wingtips, accent, nozzleRadius };
 }
 
 /** Enemy and prop models. Each returns a Geo set { body, glow?, parts? } that the pools turn into meshes. */

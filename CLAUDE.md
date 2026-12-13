@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code.
 
 ## What VectorWings is
 
-A low-poly rail shooter in the browser (Babylon.js 8): a co-op campaign of four missions for 1–4 pilots with bosses, smart bombs, charged homing shots,
+A low-poly rail shooter in the browser (Babylon.js 8): a co-op campaign of seven chapters for 1–4 pilots with bosses, smart bombs, charged homing shots,
 barrel rolls, loops and wingmen, plus an all-range arena with **Kernjagd** (three shield cores per ship, boost-ramming steals one) and **Treffer auf Zeit**.
 Genre like the classic 90s rail shooters – **names, crew (Mira the otter, Brakk the badger, Sola the lynx, Pip the owl), ships, worlds and art are our own:
 never copy another game**.
@@ -49,17 +49,19 @@ src/VectorWings.Local    VectorWingsLocal (ILocalGame: the room offline, flight-
 src/VectorWings.App      the Windows app (MatGame.Shell + embedded wwwroot + VectorWingsLocal)
 src/client               the browser part (bundled):
   main.js                app: game menus (press start, pilot, main, multiplayer, map, hangar, lobby, options, help), MatGame connection, lobby, result tally, previews
-  overworld.js           the campaign map in space: planets, station, asteroids, branching lanes (Levels.json routes, secret medal lane), the ship flying between them
+  overworld.js           the campaign map in space: planets, station, asteroids, one route in Levels.json mission order. Cleared chapters, grants and the first missing chapter are playable
+  cinema/                Babylon.js crew, bridge, animated models and flight shots. script.js has a prologue at index 0 and film id + 1 after each successful mission.
+                         The local timeline never blocks a room. Preview the library with ?preview=films or a specific film with ?preview=film&scene=0 through 7.
   render/cockpit.js      the 3D cockpit of the cockpit camera
   ui/nav.js              console-style menu navigation (keys, gamepad, pointer) over [data-nav] items
   game/game.js           one match: clock sync, own/bot/remote ships, deterministic enemies + fire, shots, bolts, charged shots, bombs, pickups, boss, camera direction, reports
   game/pilot.js          flight model (rail + arena), barrel roll, tilt, loop/U-turn, boost/brake meter, weapons; game/bots.js wingmen and arena bots
   level.js rail.js       wave expansion and movement patterns; the curved rail (rail coordinates s/x/y ↔ world)
   render/                stage (engine, sky shader, water shader, backdrop, post-processing, glow), kit (low-poly modelling), models (ships, enemies, pickups), actors (views), fx (SPS effects)
-  worlds/                themes, common (chunk streaming, terrain strips, trees), river, desert, orbit, city, arena
-  bosses/                base (parts, armour, scheduling), warden (river), borer (desert), frigate (orbit), arachnid (city)
-  hud.js input.js audio.js menu-scene.js net/loopback.js
-src/VectorWings.Module/wwwroot   index.html, flight.css, img (mark, cover, crew portraits as SVG, mission stills), vendor (bundle), matgame (SDK copy)
+  worlds/                themes, common (chunk streaming, terrain strips, trees), river, desert, orbit, city, frost, tempest, caldera, arena
+  bosses/                base (parts, armour, scheduling), warden (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
+  convoy.js (evacuation ferries), hud.js input.js audio.js menu-scene.js net/loopback.js
+src/VectorWings.Module/wwwroot   index.html, flight.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```
