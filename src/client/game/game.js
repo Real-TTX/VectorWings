@@ -304,6 +304,7 @@ export class Game {
 
     enterPhase(phase, previous) {
         if (phase === 'bossIntro') {
+            this.input.touch.reset();
             this.hud.letterbox(true);
             this.hud.card('WARNUNG', 'Großes Ziel nähert sich', 'warning', 2.6);
             this.audio.play('alarm');

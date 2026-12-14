@@ -11,6 +11,7 @@
 <link rel="icon" href="img/mark.svg">
 <link rel="stylesheet" href="flight.css">
 <link rel="stylesheet" href="cinema.css">
+<link rel="stylesheet" href="touch.css">
 <script type="module" src="vendor/flight-bundle.js"></script>
 </head>
 <body class="menu" data-screen="press">
@@ -165,7 +166,9 @@
 
     <section class="screen" id="screen-options" hidden>
         <h2 class="title">OPTIONEN</h2>
+        <button class="map-back touch-only" data-go="main">‹ MENÜ</button>
         <div class="frame settings">
+            <div data-touch-options></div>
             <label class="row-option">EFFEKTE<input type="range" id="set-volume" min="0" max="100" data-nav data-default></label>
             <label class="row-option">MUSIK<input type="range" id="set-music" min="0" max="100" data-nav></label>
             <label class="row-option toggle"><input type="checkbox" id="set-invert" data-nav> HÖHENRUDER UMKEHREN</label>
@@ -180,6 +183,8 @@
 
     <section class="screen" id="screen-help" hidden>
         <h2 class="title">STEUERUNG</h2>
+        <button class="map-back touch-only" data-go="main">‹ MENÜ</button>
+        <p class="touch-only touch-guide">Links aufsetzen und ziehen. Je weiter du ziehst, desto stärker lenkst du. Rechts feuern oder LOCK halten und loslassen. Die Rollpfeile kurz antippen für eine Fassrolle, zum Neigen gedrückt halten. In der Pause kannst du den Stick anpassen.</p>
         <div class="frame help">
             <table>
                 <tr><th></th><th>TASTATUR</th><th>MAUS</th><th>GAMEPAD</th><th>TOUCH</th></tr>
@@ -188,9 +193,9 @@
                 <tr><td>Zielsuchschuss</td><td>F halten, loslassen</td><td>Rechte Taste halten</td><td>X halten</td><td>Lock</td></tr>
                 <tr><td>Smart-Bombe (nochmal = zünden)</td><td>B</td><td>Mausrad drücken</td><td>B</td><td>Bombe</td></tr>
                 <tr><td>Boost / Bremse</td><td>Umschalt / Strg</td><td>–</td><td>RB / LB</td><td>Boost / Bremse</td></tr>
-                <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>Rolle</td></tr>
+                <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>↶ / ↷</td></tr>
                 <tr><td>Looping / Wende</td><td>R</td><td>–</td><td>Y</td><td>Looping</td></tr>
-                <tr><td>Kamera · Pause</td><td>C · Esc</td><td>–</td><td>Back · Start</td><td>II</td></tr>
+                <tr><td>Kamera · Pause</td><td>C · Esc</td><td>–</td><td>Back · Start</td><td>Kamera · II</td></tr>
             </table>
             <p class="hint">Silberring +30 Schild · Goldring +30, jeder dritte ein Extraleben · grüner Leuchtring +50 · rote Kapsel Bombe · blaue Kapsel Laserstufe</p>
         </div>
@@ -236,24 +241,47 @@
         <div id="radar" hidden></div>
     </div>
     <div id="touch-controls">
-        <div id="stick"><i></i></div>
+        <div id="steer-zone"><div id="stick" aria-label="Steuern"><i></i></div></div>
         <div class="touch-buttons">
-            <button type="button" data-action="fire" class="big">FEUER</button>
-            <button type="button" data-action="charge">LOCK</button>
-            <button type="button" data-action="bomb">BOMBE</button>
-            <button type="button" data-action="boost">BOOST</button>
-            <button type="button" data-action="brake">BREMSE</button>
-            <button type="button" data-action="roll">ROLLE</button>
-            <button type="button" data-action="loop">LOOP</button>
+            <button type="button" data-action="loop" aria-label="Looping oder Wende">
+                <svg viewBox="0 0 24 24"><path d="M2 19h8a8 8 0 1 0-7-8q0 5 7 8h12m-4-4 4 4-4 4"/></svg>LOOP</button>
+            <button type="button" data-action="rollLeft" aria-label="Links rollen oder halten zum Neigen">
+                <svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></svg>LINKS</button>
+            <button type="button" data-action="rollRight" aria-label="Rechts rollen oder halten zum Neigen">
+                <svg viewBox="0 0 24 24"><path d="M20 10a8.5 8.5 0 1 0-2 8M20 4v6h-6"/></svg>RECHTS</button>
+            <button type="button" data-action="boost">
+                <svg viewBox="0 0 24 24"><path d="M4 12l8-8 8 8M4 20l8-8 8 8"/></svg>BOOST</button>
+            <button type="button" data-action="brake">
+                <svg viewBox="0 0 24 24"><path d="M4 4l8 8 8-8M4 12l8 8 8-8"/></svg>BREMSE</button>
+            <button type="button" data-action="charge" aria-label="Zielsuchschuss aufladen">
+                <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="4"/></svg>LOCK</button>
+            <button type="button" data-action="bomb">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="13" r="8"/><path d="m6 10 2-2m7-2 3-3m2 3h2m-7-3V1"/></svg>BOMBE</button>
+            <button type="button" data-action="fire" aria-label="Feuer">
+                <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="3"/><path d="M1 16h8m14 0h8M16 1v8m0 14v8"/></svg>
+                <span>FEUER</span>
+            </button>
         </div>
-        <button type="button" id="touch-pause" aria-label="Pause">II</button>
+        <div class="touch-view">
+            <button type="button" data-action="camera" aria-label="Kamera wechseln">
+                <svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+            <button type="button" id="touch-pause" aria-label="Pause">
+                <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
+        </div>
     </div>
 </section>
 <div id="damage"></div>
 <div id="flashbars" aria-hidden="true"><i></i><i></i></div>
 
+<template id="touch-options">
+    <strong>TOUCH-STEUERUNG</strong>
+    <label class="touch-speed">Lenkung <input data-touch-setting="speed" type="range" min="60" max="160" step="5"><output></output></label>
+    <label class="toggle"><input data-touch-setting="fixed" type="checkbox"> Fester Stick</label>
+    <label class="toggle"><input data-touch-setting="auto" type="checkbox"> Feuer beim Lenken</label>
+</template>
 <section id="pause" class="overlay" hidden>
     <div class="frame dialog"><h2 class="title">PAUSE</h2><p class="hint">Die Partie läuft für alle anderen weiter.</p>
+        <div data-touch-options></div>
         <button class="slab primary" id="resume" data-nav data-default>WEITERFLIEGEN</button>
         <button class="slab" id="pause-camera" data-nav>KAMERA WECHSELN</button>
         <button class="slab" id="quit" data-nav>PARTIE VERLASSEN</button></div>

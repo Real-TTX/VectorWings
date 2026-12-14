@@ -151,6 +151,7 @@ export class Hud {
 
     letterbox(on) {
         document.body.classList.toggle('letterbox', on);
+        $('touch-controls').inert = on;
     }
 
     reticles(near, far, lock, visible) {

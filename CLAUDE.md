@@ -60,8 +60,8 @@ src/client               the browser part (bundled):
   render/                stage (engine, sky shader, water shader, backdrop, post-processing, glow), kit (low-poly modelling), models (ships, enemies, pickups), actors (views), fx (SPS effects)
   worlds/                themes, common (chunk streaming, terrain strips, trees), river, desert, orbit, city, frost, tempest, caldera, arena
   bosses/                base (parts, armour, scheduling), warden (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
-  convoy.js (evacuation ferries), hud.js input.js audio.js menu-scene.js net/loopback.js
-src/VectorWings.Module/wwwroot   index.html, flight.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
+  convoy.js (evacuation ferries), hud.js input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
+src/VectorWings.Module/wwwroot   index.html, flight.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```

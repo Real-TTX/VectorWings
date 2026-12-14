@@ -36,14 +36,16 @@ docker compose -f compose.local.yml up -d --build     # lokal gebaut (MatGame li
 | | Tastatur | Gamepad | Touch |
 |---|---|---|---|
 | **Maus** (Optionen → Maussteuerung) | Zeiger um die Bildmitte steuert, links feuert, rechts halten lädt, Rad drücken bombt, Rad drehen rollt | | |
-| Steuern | WASD / Pfeile | linker Stick | Stick |
+| Steuern | WASD / Pfeile | linker Stick | Links aufsetzen und ziehen |
 | Laser (halten = Dauerfeuer) | Leertaste | A | Feuer |
 | Zielsuchschuss (halten, loslassen) | F | X | Lock |
 | Smart-Bombe (nochmal = zünden) | B | B | Bombe |
 | Boost / Bremse | Umschalt / Strg | RB / LB | Boost / Bremse |
-| Fassrolle antippen, Neigen halten | Q / E | LT / RT | Rolle |
+| Fassrolle antippen, Neigen halten | Q / E | LT / RT | Links / Rechts |
 | Looping (Arena: Wende) | R | Y | Looping |
-| Cockpit-/Verfolgerkamera · Pause | C · Esc | Back · Start | II (Pausemenü) |
+| Cockpit-/Verfolgerkamera · Pause | C · Esc | Back · Start | Kamerasymbol · II |
+
+Auf dem Handy ist der erste Kontakt auf der linken Bildschirmhälfte die Mitte des Sticks. **Optionen** und **Pause** bieten einen festen Stick, die Empfindlichkeit von 60 bis 160 Prozent und optionales Dauerfeuer bei aufgelegtem Daumen. Beim Aufladen mit LOCK setzt das Dauerfeuer aus. Das Gerät speichert die Einstellungen.
 
 ## Entwicklung
 

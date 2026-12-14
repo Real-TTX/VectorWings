@@ -328,16 +328,6 @@ body.clean #hud, body.clean #notice, body.clean #damage { display: none !importa
 body.letterbox #flashbars i { height: 11vh }
 body.letterbox .hud-top, body.letterbox .meters, body.letterbox #touch-controls { opacity: 0 }
 
-/* Touch */
-#touch-controls { display: none }
-body.touch #touch-controls { display: block }
-#stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 120px; width: 150px; height: 150px; border-radius: 50%; background: #ffffff12; box-shadow: inset 0 0 0 2px #ffffff30; pointer-events: auto; touch-action: none }
-#stick i { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px; border-radius: 50%; background: #ffffff40; box-shadow: inset 0 0 0 2px #ffffff80 }
-.touch-buttons { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 110px; display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; pointer-events: auto }
-.touch-buttons button { height: 56px; padding: 0; border: 0; font-family: var(--display); font-style: italic; font-size: .66rem; letter-spacing: .06em; color: #fff; background: #0b1433b0; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); touch-action: none }
-.touch-buttons button.big { grid-row: span 2; height: auto; background: #ff8a3daa; font-size: .85rem }
-.touch-buttons button.held { background: #ffffff55 }
-#touch-pause { position: absolute; top: 50%; right: 12px; pointer-events: auto; border: 0; background: #0b1433b0; color: #fff; padding: .45rem .8rem; font-family: var(--display) }
 
 /* Overlays */
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse, #050a16b0, #050a16e8); z-index: 10; padding: 20px; animation: enter .3s ease }
@@ -379,18 +369,11 @@ body.touch #touch-controls { display: block }
     #radar { width: 92px; height: 92px; position: absolute; right: 0; top: -170px }
 }
 @media (max-height: 520px) {
-    #stick { bottom: 24px; width: 120px; height: 120px }
-    .touch-buttons { bottom: 18px; grid-template-columns: repeat(4, 58px) }
-    .touch-buttons button { height: 46px }
-    .touch-buttons button.big { grid-row: span 1 }
     #hud { padding: 8px 12px }
     #comm { position: absolute; bottom: 6px; left: 18%; width: min(45vw,420px); padding: 5px 13px 5px 5px; gap: 7px }
     #comm .portrait { width: 35px; height: 35px }
     #comm b { margin: 0; font-size: .56rem }
     #comm p { font-size: clamp(.67rem,1.52vw,.83rem) }
-    #stick { left: 10px; height: min(16vw,112px); width: min(16vw,112px) }
-    .touch-buttons { grid-template-columns: repeat(4, min(7.7vw,57px)); gap: 5px; bottom: 10px; right: 8px }
-    .touch-buttons button { font-size: min(1.3vw,.66rem) }
     .hud-bottom { bottom: 5px }
     .meters { bottom: 0 }
     .meter { height: 5px; width: 22vw }
@@ -455,9 +438,6 @@ body.touch #touch-controls { display: block }
     #comm p { font-size: .74rem }
     #comm b { font-size: .62rem }
     .meters { bottom: 85px }
-    .touch-buttons { bottom: 115px; grid-template-columns: repeat(3,min(15vw,58px)); gap: 5px }
-    .touch-buttons button { font-size: .54rem }
-    #stick { width: 32vw; height: 32vw }
     #hud-boss { width: 50%; left: 70%; top: 94px }
     #hud .hud-top { gap: 5px }
     .pilot-card { gap: 5px; padding: 5px 12px 5px 5px }

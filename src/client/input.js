@@ -1,3 +1,5 @@
+import { installTouch } from './touch.js';
+
 // Keyboard, gamepad and touch → one input sample per frame.
 // Held: x, y, fire, charge, boost, brake, tilt.  Pulses (true for one sample): roll, bomb, loop, camera, pause.
 const KEYS = {
@@ -17,7 +19,7 @@ export class Input {
         this.invertY = localStorage.getItem('vectorwings.invert') === '1';
         this.rollHeld = { left: 0, right: 0 };
         this.padPrevious = [];
-        this.touch = installTouch(this);
+        this.touch = installTouch(this, TAP);
         this.mouse = installMouse(this);
         addEventListener('keydown', event => {
             if (!this.enabled || !ALL.has(event.code)) return;
@@ -39,6 +41,7 @@ export class Input {
         this.mouse?.reset();
         this.keys.clear();
         this.pulses.clear();
+        this.rollHeld.left = this.rollHeld.right = 0;
         this.touch.reset();
     }
 
@@ -57,20 +60,24 @@ export class Input {
         const button = i => !!pad?.buttons[i]?.pressed;
         const pressed = i => button(i) && !this.padPrevious[i];
         const touch = this.touch, mouse = this.mouse;
-        let x = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) || touch.x || axis(0) || (button(15) ? 1 : 0) - (button(14) ? 1 : 0) || mouse.x;
-        let y = (this.held('up') ? 1 : 0) - (this.held('down') ? 1 : 0) || touch.y || -axis(1) || (button(12) ? 1 : 0) - (button(13) ? 1 : 0) || mouse.y;
+        const x = touch.active ? touch.x :
+            (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) || axis(0) || (button(15) ? 1 : 0) - (button(14) ? 1 : 0) || mouse.x;
+        let y = touch.active ? touch.y :
+            (this.held('up') ? 1 : 0) - (this.held('down') ? 1 : 0) || -axis(1) || (button(12) ? 1 : 0) - (button(13) ? 1 : 0) || mouse.y;
         if (this.invertY) y = -y;
         const out = {
             x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)),
-            fire: this.held('fire') || button(0) || touch.held('fire') || mouse.left,
+            touchSteer: touch.steering,
+            fire: this.held('fire') || button(0) || mouse.left || touch.held('fire') || touch.pulse('fire') || touch.autoFire,
             charge: this.held('charge') || button(2) || touch.held('charge') || mouse.right,
+            cancelCharge: touch.cancelCharge,
             boost: this.held('boost') || button(5) || touch.held('boost'),
             brake: this.held('brake') || button(4) || touch.held('brake'),
             bomb: this.pulses.has('bomb') || pressed(1) || touch.pulse('bomb') || mouse.take('bomb'),
             loop: this.pulses.has('loop') || pressed(3) || touch.pulse('loop'),
-            camera: this.pulses.has('camera') || pressed(8),
+            camera: this.pulses.has('camera') || pressed(8) || touch.pulse('camera'),
             pause: this.pulses.has('pause') || pressed(9),
-            tilt: 0, roll: 0
+            tilt: touch.tilt, roll: 0
         };
         // Roll keys: a short tap is a barrel roll, holding tilts the ship.
         const left = this.held('rollLeft') || button(6), right = this.held('rollRight') || button(7);
@@ -85,7 +92,9 @@ export class Input {
         }
         const wheel = mouse.take('rollLeft') ? -1 : mouse.take('rollRight') ? 1 : 0;
         if (wheel) out.roll = wheel;
-        if (touch.pulse('roll')) out.roll = out.x < -.2 ? -1 : out.x > .2 ? 1 : (this.lastRoll = -(this.lastRoll || 1));
+        if (touch.pulse('rollLeft')) out.roll = -1;
+        if (touch.pulse('rollRight')) out.roll = 1;
+        if (touch.held('charge')) out.fire = false;
         this.padPrevious = pad ? pad.buttons.map(b => b.pressed) : [];
         this.pulses.clear();
         touch.sampled();
@@ -98,63 +107,6 @@ export class Input {
     }
 }
 
-function installTouch(input) {
-    const stick = document.getElementById('stick');
-    const buttons = [...document.querySelectorAll('[data-action]')];
-    const held = new Map(), pulses = new Set();
-    let pointer = null, bounds = null;
-    const state = {
-        x: 0, y: 0,
-        held: action => [...held.values()].includes(action),
-        pulse: action => pulses.has(action),
-        sampled: () => pulses.clear(),
-        reset() { center(); held.clear(); pulses.clear(); buttons.forEach(b => b.classList.remove('held')); }
-    };
-    function center() {
-        pointer = null;
-        state.x = state.y = 0;
-        if (stick) stick.firstElementChild.style.transform = '';
-    }
-    if (!stick) return state;
-    function steer(event) {
-        if (pointer !== event.pointerId) return;
-        const radius = bounds.width * .38;
-        const dx = (event.clientX - bounds.left - bounds.width / 2) / radius;
-        const dy = (event.clientY - bounds.top - bounds.height / 2) / radius;
-        const limit = Math.max(1, Math.hypot(dx, dy));
-        state.x = dx / limit;
-        state.y = -dy / limit;
-        stick.firstElementChild.style.transform = `translate(${state.x * radius}px, ${-state.y * radius}px)`;
-    }
-    stick.addEventListener('pointerdown', event => {
-        if (pointer !== null) return;
-        event.preventDefault();
-        pointer = event.pointerId;
-        bounds = stick.getBoundingClientRect();
-        stick.setPointerCapture(pointer);
-        steer(event);
-    });
-    stick.addEventListener('pointermove', steer);
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
-        stick.addEventListener(type, event => { if (pointer === event.pointerId) center(); });
-    for (const button of buttons) {
-        const action = button.dataset.action;
-        button.addEventListener('pointerdown', event => {
-            event.preventDefault();
-            button.setPointerCapture(event.pointerId);
-            held.set(event.pointerId, action);
-            pulses.add(action);
-            button.classList.add('held');
-        });
-        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
-            button.addEventListener(type, event => {
-                held.delete(event.pointerId);
-                button.classList.toggle('held', [...held.values()].includes(action));
-            });
-    }
-    void input;
-    return state;
-}
 
 /** Mouse in flight: the pointer's offset from the centre is the stick, left fires, right charges, wheel click bombs, wheel rolls. */
 function installMouse(input) {
@@ -173,7 +125,7 @@ function installMouse(input) {
         if (marker) marker.hidden = !on;
     }
     function move(event) {
-        if (event.pointerType !== 'mouse' || !input.enabled || !state.enabled) return;
+        if (event.pointerType !== 'mouse' || !input.enabled || input.touch.active || !state.enabled) return;
         const rect = canvas.getBoundingClientRect();
         const reach = Math.min(rect.width, rect.height) * .34;
         const x = (event.clientX - rect.left - rect.width / 2) / reach, y = -(event.clientY - rect.top - rect.height / 2) / reach;
@@ -187,8 +139,10 @@ function installMouse(input) {
         show();
     }
     addEventListener('pointermove', move);
-    canvas.addEventListener('pointerdown', event => {
-        if (event.pointerType !== 'mouse' || !input.enabled || !state.enabled) return;
+    const surface = event => input.enabled && state.enabled && !input.touch.active &&
+        (event.target === canvas || event.target.closest?.('#steer-zone'));
+    addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'mouse' || !surface(event)) return;
         event.preventDefault();
         move(event);
         if (event.button === 0) state.left = true;
@@ -200,10 +154,10 @@ function installMouse(input) {
         if (event.button === 0) state.left = false;
         if (event.button === 2) state.right = false;
     });
-    canvas.addEventListener('contextmenu', event => { if (input.enabled) event.preventDefault(); });
-    canvas.addEventListener('auxclick', event => { if (input.enabled) event.preventDefault(); });
-    canvas.addEventListener('wheel', event => {
-        if (!input.enabled || !state.enabled) return;
+    addEventListener('contextmenu', event => { if (surface(event)) event.preventDefault(); });
+    addEventListener('auxclick', event => { if (surface(event)) event.preventDefault(); });
+    addEventListener('wheel', event => {
+        if (!surface(event)) return;
         event.preventDefault();
         pulses.add(event.deltaY < 0 ? 'rollLeft' : 'rollRight');
     }, { passive: false });
