@@ -1,10 +1,11 @@
 // Mission 1 · Flusshafen: a turquoise river in a red sandstone canyon, green plateaus, stone arches and the harbour at the end.
-import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip, tree } from './common.js';
+import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip } from './common.js';
 import { fbm, mix, noise2 } from '../render/kit.js';
-import { foundations } from './environment.js';
+import { foundations, site } from './environment.js';
+import { headland, riverside, sprayFalls, pine } from './shores.js';
 import { Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 
-const STRATA = ['#583947', '#804545', '#a65344', '#c8684c', '#d47b58', '#e4a06a'];
+const STRATA = ['#56495d', '#84555b', '#a76556', '#c47659', '#da8862', '#efa477'];
 const GRASS = ['#6e9c45', '#7cab4f', '#5f8d3c'];
 
 export function riverWidth(s) {
@@ -19,22 +20,23 @@ function cliffHeight(s, side) {
     return 24 + fbm(s / 100, side * 5.7, 33) * 44 + 9 * Math.sin(s / 87 + side * 2.2);
 }
 
-function profile(s, side, w) {
-    const c = cliffBase(s, side), h = cliffHeight(s, side);
-    const j = (k, a) => (noise2(s / 16, k * 7.3 + side * 31, 5) - .5) * a;
-    const ledge = 13 * (noise2(s / 42, side * 13, 36) - .5);
+function profile(s, side, w, apron) {
+    const c = cliffBase(s, side) + apron, h = cliffHeight(s, side);
+    const j = (k, a) => (noise2(s / 14, k * 7.3 + side * 31, 5) - .5) * a;
+    const lip = c + 14 * (noise2(s / 38, side * 13, 36) - .54);
+    const seam = h * .53 + j(5, 6);
     return [
-        [w - 3, -2.5], [w + 2 + j(1, 1.5), .3], [w + 8 + j(2, 2), 1.4], [c - 3 + j(3, 3), 2.2 + j(4, 1)],
-        [c + ledge + j(5, 10), h * .33 + j(6, 7)], [c + ledge + 4 + j(7, 12), h * .72 + j(8, 8)],
-        [c + ledge + 8 + j(9, 10), h * .91 + j(10, 3)], [c + 12 + j(15, 5), h + j(16, 5)],
-        [c + 26 + j(11, 6), h + 2 + j(12, 2)], [c + 70 + j(13, 10), h + 8 + j(14, 8)], [c + 160, h + 30]
+        [w - 4, -2.6], [w + 2 + j(1, 1.5), .33], [w + 5.2 + j(2, 2), 1.23], [w + 9 + j(3, 3), 1.72],
+        [c - 8 + j(4, 3), 2.24], [lip - 3 + j(5, 6), h * .23], [lip + j(6, 8), seam],
+        [lip - 1 + j(6, 8), seam + 1.64], [lip + 2 + j(7, 10), h * .75], [lip + 4 + j(8, 5), h * .89],
+        [lip + 10 + j(9, 6), h], [c + 27 + j(11, 6), h + 2 + j(12, 2)], [c + 69, h + 9 + j(14, 8)], [c + 160, h + 29]
     ].map(([x, y]) => [x * side, y]);
 }
 
 function color(y, flat, s, band) {
-    if (band < 2) return band === 0 ? '#b88659' : '#e5c08b';
-    if (band === 2 || band >= 7) return GRASS[Math.floor(Math.abs(y * 7)) % GRASS.length];
-    const stratum = band - 2;
+    if (band < 2) return band === 0 ? '#b88659' : '#f2cc91';
+    if (band < 4 || band >= 10) return GRASS[Math.floor(Math.abs(y * 7)) % GRASS.length];
+    const stratum = [0, 1, 1, 2, 3, 4][band - 4];
     return mix(STRATA[stratum], STRATA[stratum + 1], noise2(s / 35, y / 16, 21));
 }
 
@@ -57,10 +59,10 @@ function buildArch(geo, rail, prop) {
         const y = edge >= 36 ? -3 : archInner(prop, x, prop.s);
         const spread = Math.max(-1, Math.min(1, x / 22));
         const lean = spread * (8 + 4 * random());
-        const height = 8.5 + 2.8 * random() + 7 * Math.max(0, 1 - edge / 20) + Math.max(0, Math.min(20, (edge - 28) * 1.8));
+        const height = 9 + 3.8 * random() + 7 * Math.max(0, 1 - edge / 22) + Math.max(0, Math.min(30, (edge - 27) * 2.6));
         const point = (rise, depth, shift = 0) => railPoint(rail, prop.s + depth, x + lean * rise + shift, y + height * rise);
         const ridge = [
-            point(0, -7), point(.2, -8.3 - random(), random() - .5),
+            point(0, -7), point(.27, -8.3 - random(), random() - .5),
             point(.62, -8 - random() * 4, random() * 2 - 1), point(1, -3 - random() * 3),
             point(.93, 4 + random() * 2), point(.45, 8 + random() * 2), point(0, 7)
         ];
@@ -102,12 +104,18 @@ function buildHarbour(geo, rail, s0, s1, random, width) {
                     g.box(side * -3.4, 1.04, dz, 1.01, .22, .97, '#fbae46');
                 }
             });
-            const yard = railPoint(rail, s, side * (w + 12), 1.6);
+            const yard = railPoint(rail, s, side * (w + 12), 2.45);
             geo.at({ x: yard[0], y: yard[1], z: yard[2], yaw: heading }, g => {
                 const colors = ['#d9553f', '#3f7fd9', '#e7b23c', '#4fa36b', '#ececec'];
+                g.box(side * 3, -1.32, 0, 20, 2.64, 22, '#564951', { top: '#777584' });
+                g.box(-side * 6.62, .05, 0, .45, .16, 21.93, '#ffb52e');
+                const pile = side * (1 + random() * 4);
                 for (let k = 0; k < 4; k++) {
                     const c = colors[Math.floor(random() * colors.length)];
-                    g.box(side * (random() * 6), 1.3 + Math.floor(k / 2) * 2.6, (k % 2) * 6 - 3, 2.6, 2.6, 5.8, c, { top: shade(c, 1.15) });
+                    const y = 1.3 + Math.floor(k / 2) * 2.6, z = (k % 2) * 6 - 3;
+                    g.box(pile, y, z, 2.6, 2.6, 5.8, c, { top: shade(c, 1.15), back: shade(c, .81) });
+                    for (const dz of [-2.57, 0, 2.57])
+                        g.box(pile - side * 1.31, y, z + dz, .16, 2.59, .24, shade(c, .73));
                 }
                 if (random() < .55) {
                     // Crane
@@ -124,6 +132,12 @@ function buildHarbour(geo, rail, s0, s1, random, width) {
                 geo.at({ x: hall[0], y: hall[1], z: hall[2], yaw: heading }, g => {
                     g.box(0, 4, 0, 14, 8, 18, '#c9b79c', { top: '#3f5f8f' });
                     g.box(0, 9.5, 0, 14, 3, 18, '#3f5f8f', { tx: .1 });
+                    g.box(0, 2.75, -9.1, 8, 5.8, .42, '#354767');
+                    g.box(0, 6.3, -9.1, 9, .8, .48, '#ffbf56');
+                    for (const dz of [-5, 0, 5]) {
+                        g.box(-side * 7, 4.7, dz, .5, 2, 4.4, '#243758');
+                        g.box(-side * 7, 6, dz, .62, .63, 4.5, '#d07445');
+                    }
                 });
             }
         }
@@ -149,47 +163,59 @@ export function createRiver(stage, { rail, level }) {
         const u = Math.min(1, (s - harbour.s) / 160);
         return w + (34 + 1.25 * Math.sin(s / 83) - w) * u * u * (3 - 2 * u);
     };
+    const falls = sprayFalls(stage, rail, width);
+    // Recess both banks behind the warehouses, starting before the first quay.
+    const apron = s => harbour ? Math.min(31, Math.max(0, (s - harbour.s + 120) * .28)) : 0;
+    const bankAxis = Vector4.Zero(), bankWidth = Vector4.Zero();
+    let bankOrigin;
     const streamer = new ChunkStreamer(stage, {
         length: 60,
         build(k, s0, s1) {
             const geo = new Geo({ vary: .07, seed: seed + k });
             const random = chunkRandom(seed, k);
             for (const side of [-1, 1]) {
-                terrainStrip(geo, rail, s0, s1, 12, s => profile(s, side, width(s)), color, side);
-                // Trees on the green bank and the plateau
-                for (let i = 0; i < 7; i++) {
-                    const s = s0 + random() * (s1 - s0);
-                    const top = random() < .55;
-                    const c = cliffBase(s, side), h = cliffHeight(s, side);
-                    const x = top ? c + 14 + random() * 60 : width(s) + 9 + random() * Math.max(1, c - width(s) - 13);
-                    const y = top ? h + 1.5 + (x - c - 14) / 60 * 2 : 2;
-                    const p = railPoint(rail, s, side * x, y);
-                    tree(geo, p[0], p[1], p[2], 1.9 + random() * 2.6, random);
-                }
-                // Broken sandstone skirts with larger, irregular silhouettes.
+                terrainStrip(geo, rail, s0, s1, 10, s => profile(s, side, width(s), apron(s)), color, side);
+                const quay = harbour && s0 > harbour.s - 60;
                 for (let i = 0; i < 3; i++) {
-                    const s = s0 + random() * (s1 - s0);
-                    const x = cliffBase(s, side);
-                    const p = railPoint(rail, s, side * x, 2.8);
-                    const r = 5 + random() * 9;
-                    geo.ico(...p, r, STRATA[2], { jitter: .24, sy: .8 + random() * .9, sz: 1.3,
-                        colorOf: dy => STRATA[dy > r * .55 ? 3 : dy > r * .15 ? 2 : 1] });
+                    const s = s0 + 8 + 20 * i + random() * 6;
+                    const x = cliffBase(s, side) + apron(s);
+                    const w = width(s), h = cliffHeight(s, side);
+                    const r = 5 + random() * 6;
+                    // Cut steep fingers into the coast, alternating with sheltered coves.
+                    const bay = noise2(s / 86, side, 43);
+                    const reach = quay || falls.near(s, side) ? x + 7 : Math.max(30 + r, w + r + 18 - 26 * bay);
+                    geo.at({ ...site(rail, s, side * reach), sx: side }, g =>
+                        headland(g, r, h * (.23 + random() * .65 + .37 * bay), random));
+                    if (!quay && reach > w + r + 2) {
+                        geo.at(site(rail, s, side * (w + 7), 1.2), g => pine(g, 4 + 8 * random(), random));
+                    }
+                    geo.at(site(rail, s, side * (x + 19), h - 1), g => pine(g, 7 + random() * 7, random));
                 }
-                if (random() < .55) {
-                    const s = s0 + random() * (s1 - s0);
-                    const p = railPoint(rail, s, side * (width(s) + 1 + random() * 3), .2);
-                    boulder(geo, p[0], p[1], p[2], 1.6 + random() * 2, '#a46a4e');
+                if (!quay) {
+                    const clear = s => !arches.some(a => Math.abs(a.s - s) < 20) && !falls.near(s, side);
+                    riverside(geo, rail, side, s0, k, width, clear, random);
                 }
             }
             foundations(geo, rail, level, s0, s1, '#854338', '#7586a2', '#ffb431');
             for (const arch of arches) if (arch.s >= s0 && arch.s < s1) buildArch(geo, rail, arch);
-            if (harbour && s1 > harbour.s && s0 < harbour.s + 900) buildHarbour(geo, rail, Math.max(s0, harbour.s), Math.min(s1, harbour.s + 900), random, width);
+            if (harbour && s1 > harbour.s) {
+                if (k % 5 < 3) buildHarbour(geo, rail, Math.max(s0, harbour.s), s1, random, width);
+                else for (const side of [-1, 1]) {
+                    riverside(geo, rail, side, s0, k, width, () => true, random);
+                }
+            }
             return [finish(geo, 'river' + k, stage)];
         }
     });
 
     return {
         streamer,
+        prewarm(s) {
+            // The reverse camera looks upstream during the launch fly-by.
+            streamer.behind = s < 340 ? 445 : 90;
+            streamer.update(s - 20, 26);
+            this.update(s - 20, s / rail.speed);
+        },
         bounds: level.def.bounds,
         floor: () => 1.4,
         /** Solid scenery at rail position (s, x, y)? Returns the push direction or null. */
@@ -201,11 +227,23 @@ export function createRiver(stage, { rail, level }) {
             }
             return null;
         },
-        update(sCam) {
+        update(sCam, t = 0) {
+            if (t > 8) streamer.behind = 90;
             streamer.update(sCam);
+            falls.update(sCam, t);
+            // Reuse world-aligned samples as the water grid follows the camera.
+            const start = 48 * Math.floor((sCam - 3) / 48);
+            if (start !== bankOrigin) {
+                bankOrigin = start;
+                bankAxis.set(rail.x(start), rail.x(start + 48), rail.x(start + 96), rail.x(start + 144));
+                bankWidth.set(width(start), width(start + 48), width(start + 96), width(start + 144));
+                stage.waterMaterial?.setFloat('bankOrigin', start);
+                stage.waterMaterial?.setVector4('bankAxis', bankAxis);
+                stage.waterMaterial?.setVector4('bankWidth', bankWidth);
+            }
             const arch = shadows.find(a => a.s > sCam - 45);
             stage.waterMaterial?.setVector4('overpass', arch?.plane ?? clear);
         },
-        dispose() { streamer.dispose(); }
+        dispose() { streamer.dispose(); falls.dispose(); }
     };
 }

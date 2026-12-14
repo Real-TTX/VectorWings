@@ -4,10 +4,13 @@ import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
-import { Geo, fbm, noise2, rng, shade } from './render/kit.js';
+import { Geo, rng, shade } from './render/kit.js';
+import { planetaryChart } from './render/planets.js';
 import { ShipView } from './render/actors.js';
 import { THEMES } from './worlds/themes.js';
 import { LEVELS } from './level.js';
+
+export { planetSurface } from './render/planets.js';
 
 THEMES.space = {
     seed: 33,
@@ -21,10 +24,10 @@ THEMES.space = {
 
 const spacing = 54;
 const NODES = LEVELS.missions.map(({ key, id, seed }) => {
-    const radius = { river: 16, desert: 12, orbit: 10, city: 14, frost: 15, tempest: 14, caldera: 17 }[key];
+    const radius = { river: 17, desert: 13, orbit: 11, city: 15, frost: 15, tempest: 16, caldera: 17 }[key];
     const center = new Vector3((id - (LEVELS.missions.length - 1) / 2) * spacing, Math.sin(id * 1.65 - .8) * 14, 0);
     return { center, radius, look: key, seed, pad: center.add(new Vector3(0, radius + 5, 0)),
-        label: center.subtract(new Vector3(0, radius + 5, 0)) };
+        label: center.subtract(new Vector3(0, radius + (key === 'city' || key === 'caldera' ? 6.7 : 5), 0)) };
 });
 
 function pathPoint(location) {
@@ -34,93 +37,8 @@ function pathPoint(location) {
     return point;
 }
 
-export function planetSurface(look, seed, r, detail = 3) {
-    const colorAt = (x, y, z) => {
-        const n = fbm(x * 2.2 + 3, z * 2.2 + y * 1.7, seed, 4);
-        if (look === 'river') {
-            if (Math.abs(y) > .95) return '#eef6ff';
-            if (n < .47) return n < .4 ? '#1c5fa8' : '#2b86c8';
-            if (n < .53) return '#e3cf8e';
-            return n > .66 ? '#b8653f' : n > .6 ? '#4f8a3c' : '#6fae4a';
-        }
-        if (look === 'desert') {
-            const band = Math.floor((y + 1) * 6 + n * 2.5);
-            if (n > .68) return '#8a3a22';
-            return ['#e3a86b', '#d4884e', '#f0c48a', '#c8703f'][band % 4];
-        }
-        if (look === 'orbit') {
-            const crater = noise2(x * 6 + 1, z * 6 + y * 4, seed + 3);
-            return crater > .72 ? '#55515c' : n > .55 ? '#8d8a96' : '#a7a4b0';
-        }
-        if (look === 'frost') {
-            if (Math.abs(y) > .65 || n > .62) return '#f2fcff';
-            return n > .52 ? '#bde7ff' : n > .44 ? '#76d1fb' : n < .36 ? '#285ba7' : '#42aec5';
-        }
-        if (look === 'tempest') {
-            const jet = Math.sin(y * 21 + n * 8 + x * 2);
-            if (jet > .72) return '#beffef';
-            return jet > .38 ? '#61dadb' : n > .55 ? '#0da0a8' : '#1658aa';
-        }
-        if (look === 'caldera') {
-            if (Math.abs(n - .5) < .024) return '#ffb332';
-            return n < .37 || n > .63 ? '#432438' : n < .46 || n > .55 ? '#92303d' : '#ff5025';
-        }
-        if (n < .45) return '#3a2a5e';
-        return noise2(x * 14, y * 14 + z * 9, seed) > .72 ? '#ffc15a' : n > .6 ? '#5a3a52' : '#6e4a62';
-    };
-    const surface = new Geo({ vary: .05, seed });
-    surface.ico(0, 0, 0, r, '#888', { detail, colorAt });
-    return surface;
-}
-
-function planet(stage, geo, node, random) {
-    const { center: c, radius: r, look } = node;
-    const surface = planetSurface(look, node.seed, r);
-    if (look === 'desert') {
-        geo.at({ x: c.x, y: c.y, z: c.z, roll: .35, pitch: .2 }, g => {
-            for (let i = 0; i < 36; i++) {
-                const a0 = i / 36 * Math.PI * 2, a1 = (i + 1) / 36 * Math.PI * 2;
-                const p = (a, k) => [Math.cos(a) * r * k, 0, Math.sin(a) * r * k];
-                g.quad(p(a0, 1.45), p(a1, 1.45), p(a1, 1.9), p(a0, 1.9), i % 3 ? '#d8b088' : '#c89868', [0, -5, 0]);
-                g.quad(p(a0, 1.45), p(a1, 1.45), p(a1, 1.9), p(a0, 1.9), i % 3 ? '#c8a078' : '#b88858', [0, 5, 0]);
-            }
-        });
-    }
-    if (look === 'orbit') {
-        geo.at({ x: c.x, y: c.y, z: c.z, roll: -.25 }, g => {
-            for (let i = 0; i < 16; i++) {
-                const a = i / 16 * Math.PI * 2, d = r * 1.75;
-                g.at({ x: Math.cos(a) * d, z: Math.sin(a) * d, yaw: -a }, s => s.box(0, 0, 0, 1.2, 1.2, d * .42, i % 4 ? '#8d97a4' : '#ff8a3d', { top: '#b4bcc8' }));
-                if (i % 4 === 0) g.at({ x: Math.cos(a) * d * .6, z: Math.sin(a) * d * .6, yaw: -a }, s => s.box(0, 0, 0, .4, .4, d * .8, '#6c7682'));
-            }
-        });
-        for (let i = 0; i < 26; i++) {
-            const a = random() * Math.PI * 2, d = r * (2.2 + random() * 1.4);
-            geo.ico(c.x + Math.cos(a) * d, c.y + (random() - .5) * 10, c.z + Math.sin(a) * d, .7 + random() * 1.8, '#77727e', { jitter: .3 });
-        }
-    }
-    if (look === 'tempest' || look === 'frost') {
-        for (const sign of [-1, 1]) {
-            geo.ico(c.x + r * 1.34 * sign, c.y + sign * 6, c.z - 1, sign > 0 ? 2.8 : 1.7,
-                look === 'tempest' ? '#95c5e0' : '#ffd7be', { detail: 1 });
-        }
-    }
-    if (look === 'city' || look === 'caldera') {
-        geo.at({ x: c.x, y: c.y, z: c.z, pitch: .15, roll: look === 'city' ? -.3 : .54 }, g => {
-            for (let i = 0; i < 40; i++) {
-                const a0 = i / 40 * Math.PI * 2, a1 = (i + 1) / 40 * Math.PI * 2;
-                const p = (a, k) => [Math.cos(a) * r * k, 0, Math.sin(a) * r * k];
-                g.quad(p(a0, 1.25), p(a1, 1.25), p(a1, 1.32), p(a0, 1.32), '#ff9a5a', [0, -5, 0]);
-            }
-        });
-    }
-    const globe = surface.build(look, stage.scene, stage.flat);
-    globe.position.copyFrom(c);
-    return globe;
-}
-
 function station(geo, glow) {
-    const c = new Vector3(-105, -58, 160);
+    const c = new Vector3(-108, -119, 205);
     geo.cylinder(c.x, c.y, c.z, 3, 8, 8, '#b4bcc8', { top: '#d8dde6' });
     geo.cone(c.x, c.y + 6, c.z, 2.2, 4, 8, '#8d97a4');
     for (let i = 0; i < 24; i++) {
@@ -151,12 +69,24 @@ export class Overworld {
         this.medals = new Set(medals);
         const geo = new Geo({ vary: .05, seed: 8 });
         const glow = new Geo({ vary: 0 });
-        this.planets = NODES.map(node => planet(stage, geo, node, random));
+        this.chart = planetaryChart(stage, NODES);
         station(geo, glow);
-        for (let i = 0; i < 70; i++) {
-            const x = -170 + random() * 300, z = -90 + random() * 180, y = -30 + random() * 25;
-            if (NODES.some(n => Vector3.Distance(n.center, new Vector3(x, y, z)) < n.radius * 2.2)) continue;
-            geo.ico(x, y, z, .8 + random() * 2.6, ['#6f6a70', '#7a6a5e', '#5c5866'][i % 3], { jitter: .3 });
+        // A broken belt behind the nodes. Its rocks can never drift in front
+        // of a planet as the camera tracks the ship on narrow displays.
+        for (let i = 0; i < 56; i++) {
+            const x = (random() - .5) * 510, z = 86 + random() * 112;
+            const y = -z * .29 - 45 + 17 * Math.sin(x * .016) + (random() - .5) * 21;
+            if (Math.abs(x + 108) < 47) continue;
+            geo.ico(x, y, z, .4 + random() ** 3 * 3.9, ['#54557f', '#595280', '#6b5b79'][i % 3], { jitter: .27 });
+        }
+        // Sparsely scattered stars on a nearer plane than the distant nebula.
+        for (let i = 0; i < 390; i++) {
+            const x = (random() - .5) * 930, z = 245 + random() * 410;
+            const y = (random() - .5) * 462 - z * .29;
+            const size = .15 + random() ** 3 * .58;
+            const color = i % 11 ? '#8195d9' : '#fff3ce';
+            glow.quad([x-size,y,z], [x,y+size,z], [x+size,y,z], [x,y-size,z], color, [x,y,z+1]);
+            if (i % 23 === 0) glow.quad([x-.31,y,z], [x,y+2,z], [x+.31,y,z], [x,y-2,z], '#c3eaff', [x,y,z+1]);
         }
         this.mesh = geo.build('overworld', stage.scene, stage.flat);
         const nebula = new StandardMaterial('nebula', stage.scene);
@@ -227,9 +157,7 @@ export class Overworld {
 
     tick(dt) {
         this.time += dt;
-        for (let i = 0; i < this.planets.length; i++) {
-            this.planets[i].rotation.y += dt * (i === this.index ? .115 : .04);
-        }
+        this.chart.tick(dt, this.index);
         if (this.route) {
             const { target, speed } = this.route;
             const delta = target - this.location;
@@ -278,7 +206,8 @@ export class Overworld {
     dispose() {
         this.resize.disconnect();
         this.nebula.dispose(false, true);
-        for (const mesh of [this.mesh, this.glowMesh, this.pathOpen, this.pathClosed, this.pads, ...this.planets]) mesh?.dispose();
+        for (const mesh of [this.mesh, this.glowMesh, this.pathOpen, this.pathClosed, this.pads]) mesh?.dispose();
+        this.chart.dispose();
         this.ship.dispose();
     }
 }

@@ -24,6 +24,70 @@ void main() {
 
 const SNOW = '#e6f8ff', ICE = '#79cfe4', NAVY = '#1c3455', METAL = '#97b9d1', ORANGE = '#f46728';
 
+// A wave-cut opening through a blue pressure ridge. The lower edge follows the
+// outside of the flight corridor. Hanging ice stops well above the flight ceiling.
+function iceBridge(g, origin, random) {
+    g.at(origin, b => {
+        const sill = [[-32,-4],[-28,17],[-27,28],[-17,37],[-5,40],[11,39],[24,32],[28,23],[31,-4]];
+        const crown = [[-62,-5],[-56,26],[-47,52],[-31,62],[-9,55],[16,57],[34,65],[53,46],[60,-5]];
+        const profile = sill.map(([x, y], i) => {
+            const u = crown[i][0], v = crown[i][1] + random() * 9;
+            if (i > 0 && i < sill.length-1) y += random() * 6;
+            const z = 9 + random() * 5;
+            return [[x,y,-z],[x + (u-x)*.24,y + (v-y)*.24,-z-4],[x + (u-x)*.37,y + (v-y)*.37,-z-3],
+                [u,v-4,-z+1],[u,v,-z-1],
+                [u,v+2,9],[x,y+3,12],[x,y,4]];
+        });
+        const colors = ['#52dcec', '#337bbe', '#689fd6', SNOW, SNOW, '#5e90cb', '#204983', '#365ca9'];
+        for (let i = 1; i < profile.length; i++) {
+            const a = profile[i-1], c = profile[i], mid = [(a[0][0]+c[4][0])/2,(a[0][1]+c[4][1])/2,0];
+            for (let j = 0; j < a.length; j++) {
+                const k = (j+1) % a.length;
+                b.quad(a[j], c[j], c[k], a[k], colors[j], mid);
+            }
+            if (i < 3 || i > 6) continue;
+            for (let j = 0; j < 5; j++) {
+                const u = (j+.25+random()*.5)/5, h = 1.6 + random() * 5.4;
+                const x = a[0][0]*(1-u) + c[0][0]*u, y = a[0][1]*(1-u) + c[0][1]*u;
+                b.cylinder(x, y-h/2+1, -8, .03, h+2, 5, j%2 ? '#aefbff' : '#71b4dd', { radiusTop: 1.49 });
+            }
+        }
+    });
+}
+
+// The orange airlocks lead to the archive's galleries cut into the glacier.
+function gallery(g, lights, origin, dome) {
+    g.at(origin, b => lights.at(origin, l => {
+        b.box(14, 1, 0, 29, 4.7, 42, NAVY, { top: SNOW });
+        b.box(16, 11, 0, 29, 16, 35, '#243963', { tz: .71, top: SNOW });
+        b.box(1.48, 10, 0, 1.18, 12, 21, METAL);
+        b.box(.74, 10, 0, .56, 10, 19, NAVY);
+        l.box(.42, 11, 0, .18, 2, 18, '#ffd88a');
+        for (let z = -8; z <= 8; z += 4) b.box(.29, 10, z, .65, 12, .53, NAVY);
+        for (const sign of [-1,1]) {
+            b.box(1.6, 11, sign*14, 5, 20, 6, ORANGE, { shiftZ: -sign*4, top: SNOW });
+            b.box(-1.3, 5, sign*14, 2, 6, 6, NAVY, { top: METAL });
+            l.box(-.98, 13, sign*13.8, .36, 10, .71, '#5effff', { shiftZ: -sign*2 });
+        }
+        b.box(9, 20, 0, 20, 2, 28, METAL, { top: SNOW });
+        // A projecting observation deck breaks up the end wall seen on approach.
+        b.box(9, 8, -16, 10, 13, 6, '#526b93', { top: SNOW });
+        b.box(9, 12, -16.8, 12, 4, 6, NAVY, { tx: .88 });
+        b.box(9, 14, -16.8, 12, .65, 6.5, METAL, { top: SNOW });
+        for (let i = 0; i < 4; i++) l.box(5.25+i*2.5, 12, -19.86, 2, 1.84, .23, '#ffca68');
+        for (const x of [5,13]) b.box(x, 6, -19, 1, 8, 1.6, ORANGE, { shiftZ: -.75 });
+        if (dome) {
+            b.cylinder(7, 22, 0, 6, 3, 10, ORANGE);
+            l.cylinder(7, 23, 0, 6.1, .52, 10, '#7ce5ff');
+            b.ico(7, 23, 0, 5.85, SNOW, { detail: 1 });
+        } else {
+            b.box(3, 23, -8, 3, 5, 4, ORANGE, { top: SNOW });
+            b.box(3, 30, -8, .32, 11, .38, NAVY);
+            l.ico(3, 35, -8, .85, '#ff793a');
+        }
+    }));
+}
+
 // The ice splits into broad shelves and tall, fractured seracs. Both ends of every
 // strip evaluate the same continuous profile, including cutbacks at the outposts.
 function shelf(s, side, posts) {
@@ -37,7 +101,8 @@ function shelf(s, side, posts) {
     const h = 6 + (open * 8 + (1 - open) * 49 + 21 * n(32, 1)) * (1 - bay * .72);
     return [
         [edge - 2, -3], [edge, 1.2 + n(13, 3)], [edge + 4, 2.8 + n(31, 4)],
-        [edge + 6, h * .4], [edge + 6 + n(9, 5) * 6, h * .74], [edge + 4 + n(11, 6) * 9, h],
+        [edge + 8 + n(9, 5) * 4, h * .32], [edge + 7 + n(9, 5) * 4, h * .32 + 1.1],
+        [edge + 6 + n(9, 5) * 6, h * .74], [edge + 4 + n(11, 6) * 9, h],
         [edge + 9 + n(10, 7) * 7, h + 2], [edge + 23, h * .83 + 3],
         [edge + 32, h * .72], [edge + 48, h * .92 + n(37, 8) * 24],
         [edge + 92, 12 + fbm(s / 74, side, 56) * 112], [edge + 170, -10]
@@ -46,9 +111,10 @@ function shelf(s, side, posts) {
 
 function iceColor(y, flat, s, i) {
     if (i === 0) return '#32649b';
-    if (i === 1 || i === 5 || i === 6 || (flat > .81 && y > 9)) return SNOW;
-    if (i > 7) return flat > .59 ? '#b7dbee' : '#658fc7';
-    return mix('#2853a4', '#78f6ff', .09 * i + noise2(s / 18, i, 45) * .53);
+    if (i === 1 || i === 6 || i === 7 || (flat > .81 && y > 9)) return SNOW;
+    if (i === 3) return '#38a8dd';
+    if (i > 8) return flat > .59 ? '#b7dbee' : '#658fc7';
+    return mix('#254096', '#81fff6', .077 * i + noise2(s / 18, i, 45) * .57);
 }
 
 // Parabolic dish, tripod feed, red/white lattice mast and warning lights.
@@ -135,8 +201,14 @@ export function createFrost(stage, { rail, level }) {
         build(k, s0, s1) {
             const random = chunkRandom(seed, k);
             const g = new Geo({ seed: seed + k, vary: .085 }), lights = new Geo();
+            const mid = s0 + 36;
+            const passage = k % 7 === 6 && !bays.some(p => Math.abs(p.s-mid) < 70);
+            if (passage) iceBridge(g, site(rail, mid, 0), chunkRandom(seed + 3, k));
             for (const side of [-1, 1]) {
                 terrainStrip(g, rail, s0, s1, 6, s => shelf(s, side, bays), iceColor, side);
+                const lock = !passage && k % 4 === (side < 0 ? 1 : 3)
+                    && !bays.some(p => side*p.x > 0 && Math.abs(mid-p.s) < 86);
+                if (lock) gallery(g, lights, { ...site(rail, mid, side*27), sx: side }, k%3 === 1);
                 // Cracked drift ice is low enough to skim, even at minimum altitude.
                 for (let i = 0; i < 5 + noise2(k / 3, side, seed) * 9; i++) {
                     const s = s0 + 72 * random(), r = 1 + random() * 4;
@@ -147,7 +219,7 @@ export function createFrost(stage, { rail, level }) {
                         b.cylinder(0, 0, 0, r, .42 + r * .19, 5 + i % 3, ICE, { radiusTop: r * .9, top: SNOW });
                     });
                 }
-                for (let j = 0; j < 3; j++) {
+                for (let j = 0; j < (passage || lock ? 0 : 3); j++) {
                     const s = s0 + 72 * random();
                     if (bays.some(p => side * p.x > 0 && Math.abs(p.s - s) < 76)) continue;
                     const origin = site(rail, s, (31 + random() * 7) * side);

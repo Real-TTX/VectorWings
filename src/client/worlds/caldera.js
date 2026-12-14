@@ -7,6 +7,135 @@ import { foundations, site } from './environment.js';
 const BASALT = '#272137', STONE = '#482e44', STEEL = '#231e37', ARMOR = '#604052';
 const EMBER = '#ff6221', FIRE = '#ffbb35', SIGNAL = '#ff3550';
 
+// Three bands of molten ore run down stepped spillways between the flutes
+// of the cliff. The colour attribute carries the cross-stream and fall distances.
+function spillMaterial(stage) {
+    const material = new ShaderMaterial('lava-falls', stage.scene, {
+        vertexSource: `
+            precision highp float;
+            attribute vec3 position;
+            attribute vec4 color;
+            uniform mat4 worldViewProjection;
+            varying vec3 vStream;
+            varying float depth;
+            void main() {
+                vStream = color.rgb;
+                gl_Position = worldViewProjection * vec4(position,1.);
+                depth = gl_Position.w;
+            }`,
+        fragmentSource: `
+            precision highp float;
+            uniform float time;
+            uniform vec3 haze;
+            uniform float density;
+            varying vec3 vStream;
+            varying float depth;
+            void main() {
+                float t = time*2.9 + vStream.z * 36.;
+                float x = vStream.x;
+                float y = vStream.y * 13. - t;
+                float flow = sin(y + 7.*x) + .47*sin(y*2.3 - 13.*x);
+                float w = x + sin(y*1.1 + x*9.) * .021;
+                float lava = clamp(.58 + flow*.17 + .13*cos(24.*w - .32*y), 0., 1.);
+                float core = smoothstep(.02,.23,min(w,1.-w));
+                vec3 col = mix(vec3(.66,.035,.01),vec3(1.,.28,.013),core);
+                col += vec3(.3,.57,.17) * step(.37,lava) * lava * core;
+                float d = depth*density;
+                gl_FragColor = vec4(mix(haze,col,exp(-d*d)),1.);
+            }`
+    }, { attributes: ['position','color'], uniforms: ['worldViewProjection','time','haze','density'] });
+    material.setColor3('haze', stage.scene.fogColor);
+    material.setFloat('density', stage.scene.fogDensity);
+    return material;
+}
+
+function falls(g, streams, particles, origin, random) {
+    g.at(origin, b => streams.at(origin, river => {
+        const height = 33 + random()*29;
+        const wall = [[23,.09,15],[29,2.1,10],[34,13,9],[39,13.3,8],[42,height-2,7],[49,height,8],[68,height+4,10]];
+        for (const sign of [-1,1]) {
+            for (let i = 0; i < 6; i++) {
+                const h = (i === 0 ? 8 : i < 3 ? 17 : height-4) * (.9+random()*.32);
+                const x = 28+i*6;
+                b.cylinder(x,h/2-2,sign*(14+random()*5),7.3,h+4,6,i%2 ? '#763647' : STONE,{top:'#af4940'});
+                b.cylinder(x,h/2-3,sign*(9+random()*2),5,h+2,6,'#a13e32',{top:'#db612d'});
+            }
+        }
+        // A burnt-red bed shows through the gaps between the luminous ribbons.
+        for (let j = 0; j < wall.length-1; j++) {
+            const [x,y,w] = wall[j], [u,v,r] = wall[j+1];
+            b.quad([x+1,y-.28,-w-2],[x+1,y-.28,w+2],[u+1,v-.28,r+2],[u+1,v-.28,-r-2],'#bb361c',[x+15,y-6,0]);
+        }
+        // Orient the quads here to keep the UVs in vertex order on both banks.
+        for (const [left,right] of [[-.94,-.68],[-.59,.48],[.55,.93]]) {
+            const phase = random();
+            const a = origin.sx > 0 ? right : left, c = origin.sx > 0 ? left : right;
+            for (let j = 0; j < wall.length-1; j++) {
+                const [x,y,w] = wall[j], [u,v,r] = wall[j+1];
+                const start = river.colors.length;
+                river.quad([x,y,w*a],[x,y,w*c],[u,v,r*c],[u,v,r*a],[0,0,phase]);
+                const low = 1 - j/(wall.length-1), high = 1 - (j+1)/(wall.length-1);
+                const uv = [[0,low],[1,low],[1,high],[0,low],[1,high],[0,high]];
+                for (let k = 0; k < uv.length; k++) {
+                    river.colors[start+k*4] = uv[k][0];
+                    river.colors[start+k*4+1] = uv[k][1];
+                }
+            }
+        }
+        particles.at(origin, s => sparks(s, { x: 28, y: .2 }, 8, 63, random));
+    }));
+}
+
+// Smelters on either bank carry an elevated transfer gantry. It is well
+// above the route even for the heaviest ships.
+function foundry(g, lights, particles, origin, random) {
+    g.at(origin, b => lights.at(origin, l => {
+        for (const side of [-1,1]) {
+            const bank = { sx: side };
+            b.at(bank, a => l.at(bank, glow => {
+                a.box(42, 18, 0, 29, 42, 34, STEEL, { tx: .77, tz: .77 });
+                a.box(41, 40, 0, 24, 6, 33, ARMOR, { tx: 1.21, tz: 1.19 });
+                a.box(42, 48, 0, 28, 12, 32, '#3f2a40', { tx: .84, tz: .79 });
+                for (let j = 0; j < 3; j++) {
+                    const z = (j-1)*11;
+                    a.box(30, 18, z, 7, 37, 5, ARMOR, { shiftX: 4, tz: .72 });
+                    glow.box(26.65, 17, z, .45, 28, 1, EMBER, { shiftX: 3 });
+                }
+                for (let j = 0; j < 5; j++) {
+                    const x = 34+j*3.5;
+                    glow.box(x, 41, -18.3, 2, 1, 1.2, FIRE);
+                    a.box(x, 21, -16.7, 3.2, 25, 4, '#36213c', { shiftZ: 2 });
+                    glow.box(x, 21, -18.45, 1.7, 12+j*2, 2.4, j%2 ? EMBER : '#ff4120', { shiftZ: 1.6 });
+                }
+                for (const z of [-6,7]) {
+                    const h = (z > 0 ? 36 : 17) + random()*16;
+                    a.cylinder(42, 54+h/2, z, 6.4, h, 8, '#382032', { radiusTop: 4.1 });
+                    a.cylinder(42, 52+h, z, 5.3, 6, 8, ARMOR);
+                    glow.cylinder(42, 51+h, z, 5.4, 1.54, 8, EMBER);
+                    glow.cylinder(42, 55+h, z, 3.5, .2, 8, FIRE);
+                    if (z > 0) {
+                        particles.at(origin, m => sparks(m, { x: 42*side, y: 55+h, z }, 3, 41, random));
+                        for (let i = 0; i < 6; i++) {
+                            a.ico(42+side*i*i*.7, 59+h+i*5, z, 5+i*1.9, STONE, {
+                                jitter: .26, sy: .86, colorOf: dy => dy < 0 && i < 2 ? '#ac4036' : '#613347'
+                            });
+                        }
+                    }
+                }
+                a.box(32, 34, 0, 5, 23, 9, ARMOR, { shiftX: -16 });
+                glow.box(32, 34, -4.6, 1.1, 23, .42, EMBER, { shiftX: -16 });
+                for (const y of [5,32]) a.box(41, y, -16.9, 21, 1.5, 5.9, ARMOR, { tx: 1.14 });
+            }));
+        }
+        b.box(0, 43, 0, 68, 6, 7, STEEL);
+        b.box(0, 48, 0, 71, 3.8, 9, ARMOR);
+        l.box(0, 42, -3.64, 69, 1.27, .61, '#ff7827');
+        for (let x = -24; x <= 24; x += 6) b.box(x, 44, -4.54, 2.1, 9.5, 1.6, '#9d4c47', { shiftX: x < 0 ? 4 : -4 });
+        b.box(0, 38, 0, 18, 6, 11, '#542638', { tx: 1.32 });
+        l.box(0, 37, -5.56, 14, .87, .6, FIRE);
+    }));
+}
+
 // A single camera-relative plane. World coordinates anchor the cooled plates and
 // let the brighter veins flow between them as the camera travels down the valley.
 function magma(stage) {
@@ -214,14 +343,26 @@ export function createCaldera(stage, { rail, level }) {
     const gate = level.props.find(p => p.kind === 'citadel')?.s ?? (level.def.bossAt - 3) * level.def.speed;
     const flow = magma(stage);
     const embers = sparkMaterial(stage);
+    const spill = spillMaterial(stage);
     const doors = [];
     const streamer = new ChunkStreamer(stage, {
         length: 84,
         build(k, s0, s1) {
             const random = chunkRandom(seed, k), g = new Geo({ seed: seed + k, vary: .085 });
             const lights = new Geo({ vary: .04 }), particles = new Geo({ vary: 0 });
+            const streams = new Geo({ vary: 0 });
+            const mid = s0+42;
+            const detail = chunkRandom(seed+77,k);
+            const plant = k%7 === 6 && mid < gate-250 && !vents.some(p => Math.abs(p.s-mid) < 70);
+            if (plant) foundry(g, lights, particles, site(rail,mid,0), detail);
             for (const side of [-1, 1]) {
                 terrainStrip(g, rail, s0, s1, 7, s => bank(s, side, Math.min(1, Math.max(0, (s - gate + 215) / 140))), basalt, side);
+                if (plant) continue;
+                if (k%4 === (side > 0 ? 1 : 3) && Math.abs(mid-gate)>100
+                    && !vents.some(p => p.x === side && Math.abs(p.s-mid)<72)) {
+                    falls(g, streams, particles, { ...site(rail,mid,0), sx: side }, detail);
+                    continue;
+                }
                 if (s0 > gate + 16) {
                     const spot = site(rail, s0 + 34, side * (44 + random() * 9));
                     spot.s = .55 + random() * .62;
@@ -238,6 +379,8 @@ export function createCaldera(stage, { rail, level }) {
                         const x = side * random() * 7, z = j * 5 - 17.5;
                         b.cylinder(x, hh * .5 - 1, z, 4.4, hh + 2, 6, j % 3 ? BASALT : STONE, { top: '#8a4450' });
                         b.cylinder(x, .92, z, 4.62, 2.5, 6, '#963431', { radiusTop: 4.42 });
+                        if (j%3 === 1) b.cylinder(x, hh*.65, z, 4.5, .81, 6, '#a73b37');
+                        b.ico(x-side*5, .52, z, 3+detail()*2, BASALT, { sy: .74, jitter: .24, colorOf: y => y < 0 ? '#a82e23' : '#522231' });
                     }
                 });
                 sparks(particles, site(rail, s, side * 22, .1), 8, 32, random);
@@ -259,7 +402,7 @@ export function createCaldera(stage, { rail, level }) {
             }
             foundations(g, rail, level, s0, s1, BASALT, ARMOR, EMBER);
             return [finish(g, 'basalt'+k, stage), finish(lights, 'signal'+k, stage, stage.unlit),
-                finish(particles, 'cinders'+k, stage, embers), ...panels];
+                finish(particles, 'cinders'+k, stage, embers), finish(streams, 'falls'+k, stage, spill), ...panels];
         }
     });
     return {
@@ -268,6 +411,7 @@ export function createCaldera(stage, { rail, level }) {
             streamer.update(sCam);
             flow.update();
             embers.setFloat('time', stage.time);
+            spill.setFloat('time', stage.time);
             // The approach radio reports the doors at seven seconds out. Open
             // early enough that the last fighter wave always clears the entrance.
             for (let i = doors.length - 1; i >= 0; i--) {
@@ -277,6 +421,6 @@ export function createCaldera(stage, { rail, level }) {
                 rail.toWorld(gate, side * (15 + 31 * u * u * (3 - 2 * u)), 0, door.position);
             }
         },
-        dispose() { streamer.dispose(); flow.dispose(); embers.dispose(); }
+        dispose() { streamer.dispose(); flow.dispose(); embers.dispose(); spill.dispose(); }
     };
 }

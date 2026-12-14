@@ -69,10 +69,22 @@ attribute vec3 position;
 uniform mat4 world; uniform mat4 viewProjection;
 uniform float time; uniform float level; uniform float amplitude;
 varying vec3 vWorld;
+#ifdef VW_RIVER
+uniform float bankOrigin;
+uniform vec4 bankAxis, bankWidth;
+varying vec2 vBank;
+float sampleChannel(vec4 v, float t) {
+    return v.x + dot(v.yzw - v.xyz, clamp(t - vec3(0., 1., 2.), 0., 1.));
+}
+#endif
 ${waterWaves}
 void main() {
     vec4 w = world * vec4(position, 1.0);
     w.y = level + waves(w.xz) * amplitude;
+    #ifdef VW_RIVER
+    float t = (w.z - bankOrigin) / 48.;
+    vBank = vec2(w.x - sampleChannel(bankAxis, t), sampleChannel(bankWidth, t));
+    #endif
     vWorld = w.xyz;
     gl_Position = viewProjection * w;
 }`;
@@ -83,6 +95,9 @@ precision highp float;
 uniform vec3 deep; uniform vec3 shallow; uniform vec3 foam; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 skyColor;
 uniform vec4 overpass;
 uniform vec4 wake;
+#ifdef VW_RIVER
+varying vec2 vBank;
+#endif
 uniform float draft;
 uniform vec3 eye; uniform vec3 fogColor; uniform float fogDensity; uniform float level; uniform float amplitude; uniform float flash; uniform float time;
 varying vec3 vWorld;
@@ -125,6 +140,28 @@ void main() {
     col = mix(col, foam, crest * .18 + fleck);
     float spec = pow(max(dot(reflect(-l, n), v), 0.0), 87.0);
     col += sunColor * spec * (.53 + .49 * current);
+    #if defined(VW_RIVER) || defined(VW_LAKE)
+    // Broad broken planes of reflected sky, a deeper central channel and
+    // short strings of foam following the submerged part of the beach.
+    float band = wavelets(p * vec2(.084, .32) + vec2(.35 * swell, time * .54));
+    float cut = clamp(band * 1.26 + .18 * current, 0., 1.);
+    float facet = floor(cut * 5.) * .2;
+    col *= 1. + (.31 * facet - .16) * nearWater;
+    #ifdef VW_RIVER
+    float margin = vBank.y + 1.25 - abs(vBank.x) + 1.57 * swell;
+    #else
+    float radius = length(p);
+    float margin = min(218. - radius, radius - 21.) + swell;
+    #endif
+    float shelf = (1. - smoothstep(0., 13., margin + (cut - .5) * 5.)) * (1. - smoothstep(65., 96., dist));
+    vec3 tide = mix(vec3(.026, .46, .56), vec3(.23, .86, .79), .35 * facet + .65 * depth);
+    col = mix(col, tide, .91 * shelf);
+    float front = margin + 1.45 * current + .52 * sin(.62 * p.y + time * 1.6);
+    float lace = 1. - smoothstep(.18, .98, abs(front - .62));
+    lace += .5 * (1. - smoothstep(.12, .57, abs(front - 2.4))) * step(.53, cut);
+    col = mix(col, foam, min(.93, shelf * lace * (.37 + .8 * cut)));
+    col += (.07 + .32 * crest) * smoothstep(.82, 1., cut) * nearWater * foam;
+    #endif
     if (overpass.w > 0.) {
         vec2 local = p - overpass.xy;
         float along = dot(local, overpass.zw);
@@ -323,14 +360,16 @@ export class Stage {
         this.water = null;
         this.waterMaterial = null;
         if (!water) return;
-        const size = 1400, cells = this.quality === 'low' ? 70 : 110;
+        const river = water.shore === 'river', lake = water.shore === 'lake';
+        const size = river ? 1100 : lake ? 960 : 1400, cells = this.quality === 'low' ? 70 : 110;
         this.waterStep = size / cells;
+        const columns = river ? 30 : cells;
         const positions = [], indices = [];
         for (let z = 0; z <= cells; z++)
-            for (let x = 0; x <= cells; x++) positions.push((x / cells - .5) * size, 0, (z / cells - .5) * size);
+            for (let x = 0; x <= columns; x++) positions.push((x - columns / 2) * this.waterStep, 0, (z / cells - .5) * size);
         for (let z = 0; z < cells; z++)
-            for (let x = 0; x < cells; x++) {
-                const a = z * (cells + 1) + x, b = a + 1, c = a + cells + 1, d = c + 1;
+            for (let x = 0; x < columns; x++) {
+                const a = z * (columns + 1) + x, b = a + 1, c = a + columns + 1, d = c + 1;
                 indices.push(a, c, b, b, c, d);
             }
         const mesh = this.water = new Mesh('water', this.scene);
@@ -342,8 +381,9 @@ export class Stage {
         mesh.isPickable = false;
         const material = this.waterMaterial = new ShaderMaterial('waterMat', this.scene, { vertex: 'vwWater', fragment: 'vwWater' }, {
             attributes: ['position'],
-            defines: this.pipeline ? ['#define LINEAR_POST'] : [],
-            uniforms: ['world', 'viewProjection', 'time', 'level', 'amplitude', 'deep', 'shallow', 'foam', 'sunDir', 'sunColor', 'skyColor', 'eye', 'fogColor', 'fogDensity', 'flash']
+            defines: [this.pipeline && '#define LINEAR_POST', river && '#define VW_RIVER', lake && '#define VW_LAKE'].filter(Boolean),
+            uniforms: ['world', 'viewProjection', 'time', 'level', 'amplitude', 'deep', 'shallow', 'foam', 'sunDir', 'sunColor', 'skyColor', 'eye', 'fogColor', 'fogDensity', 'flash',
+                'bankAxis', 'bankWidth', 'bankOrigin', 'overpass', 'wake', 'draft']
         });
         material.backFaceCulling = false;
         material.setColor3('deep', color3(water.deep));
@@ -410,6 +450,24 @@ export class Stage {
         if (theme.clouds) {
             const geo = new Geo({ vary: .04, seed: 9 });
             const spec = theme.clouds;
+            if (spec.towers) {
+                // High, sunlit anvils behind the rim. Thin tails break up the skyline.
+                const winds = rng(theme.seed + 741);
+                for (let k = 0; k < 15; k++) {
+                    const a = (k + .28 + winds() * .28) * Math.PI * 2 / 15;
+                    geo.at({ x: Math.sin(a) * 950, z: Math.cos(a) * 950, y: 189 + winds() * 135, yaw: a }, g => {
+                        const size = 51 + winds() * 53;
+                        for (let i = -3; i <= 3; i++) {
+                            const scale = size * (1.13 - Math.abs(i) * .27) * (.8 + .44 * winds());
+                            g.ico(i * size * .75, .36 * scale, winds() * 70, scale, spec.color, {
+                                sx: 1.52, sy: .86, jitter: .16, detail: i === 0 ? 1 : 0,
+                                colorOf: y => mix(spec.shadow, spec.color, Math.min(1, Math.max(0, y / scale + .47)))
+                            });
+                        }
+                        g.ico(size, -size * .13, -40, size, spec.shadow, { sx: 3.8, sy: .145 });
+                    });
+                }
+            }
             for (let i = 0; i < (spec.count ?? 26); i++) {
                 const angle = random() * Math.PI * 2, distance = 380 + random() * 1000;
                 const cx = Math.cos(angle) * distance, cz = Math.sin(angle) * distance, cy = (spec.height ?? 170) + random() * 120;

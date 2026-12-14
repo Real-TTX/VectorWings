@@ -44,16 +44,16 @@ export const THEMES = {
     },
     river: {
         seed: 4,
-        sky: { top: '#2f63c9', middle: '#5b98e3', horizon: '#b9dcf5', bottom: '#8fb9da' },
+        sky: { top: '#334dc9', middle: '#607fed', horizon: '#dbddff', bottom: '#8fb9da' },
         sun: { dir: [-.35, .62, .7], color: '#fff2cf', light: '#fff1dc', intensity: 1.75, size: 1.2 },
         hemi: { sky: '#bcd8ff', ground: '#8a5a44', intensity: .78 },
-        fog: { color: '#a9cdea', density: .0021 },
-        water: { deep: '#0a4f86', shallow: '#1d9fd0', foam: '#dff6ff', sky: '#6fb0e6', level: 0, amplitude: .55 },
+        fog: { color: '#b5c5ee', density: .00265 },
+        water: { shore: 'river', deep: '#0c296c', shallow: '#1679ca', foam: '#ccfaff', sky: '#6da4ef', level: 0, amplitude: .48 },
         mountains: { rings: [
             { radius: 1700, height: 330, color: '#8fa9cf', color2: '#a9c2e2', count: 46, snow: '#eef5ff' },
-            { radius: 1250, height: 190, color: '#5f8a76', color2: '#7aa58b', count: 64 }
+            { radius: 1250, height: 148, color: '#8198be', color2: '#adbbd6', count: 64 }
         ] },
-        clouds: { count: 28, color: '#ffffff', shadow: '#cfdff3', height: 190 },
+        clouds: { count: 17, towers: true, color: '#fffafa', shadow: '#b7c8f6', height: 200 },
         exposure: 1.08, contrast: 1.15
     },
     desert: {
@@ -103,12 +103,12 @@ export const THEMES = {
         sun: { dir: [.4, .7, -.5], color: '#fff6d8', light: '#fff4e0', intensity: 1.7, size: 1.2 },
         hemi: { sky: '#cfe6ff', ground: '#4e6b3e', intensity: .8 },
         fog: { color: '#b8dcef', density: .0019 },
-        water: { deep: '#0b4a78', shallow: '#1a8ab8', foam: '#dff7ff', sky: '#5fa4d8', level: 0, amplitude: .5 },
+        water: { shore: 'lake', deep: '#082953', shallow: '#148fa6', foam: '#dff7ff', sky: '#5fa4d8', level: 0, amplitude: .5 },
         mountains: { rings: [
             { radius: 1700, height: 380, color: '#7f9cc6', color2: '#9fb9dc', count: 40, snow: '#f2f7ff' },
             { radius: 1150, height: 210, color: '#4f7a5a', color2: '#6c9970', count: 58 }
         ] },
-        clouds: { count: 30, color: '#ffffff', shadow: '#d4e3f5', height: 210 },
+        clouds: { count: 18, towers: true, color: '#ffffff', shadow: '#d4e3f5', height: 210 },
         exposure: 1.08, contrast: 1.14
     }
 };

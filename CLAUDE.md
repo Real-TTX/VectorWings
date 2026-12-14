@@ -17,7 +17,7 @@ admin `/Admin/VectorWings`), as its own image (port 2776), and in the Windows ap
 - `npm ci && npm run build` – bundles `src/client/main.js` (+ SignalR + the MatGame SDK copied from `../MatGame/sdk/js`) into
   `src/VectorWings.Module/wwwroot/vendor/flight-bundle.js`. `npm run build -- --watch` for development.
 - `dotnet build VectorWings.slnx`, `dotnet test VectorWings.slnx` (room rules, levels, offline profile; no database).
-- `node --test tests/client/*.test.mjs` checks mobile controls, enemy poses, pooled models and all campaign bosses. The boss tests run Babylon's NullEngine through intros, phase changes and defeat.
+- `node --test tests/client/*.test.mjs` checks mobile controls, enemy poses, pooled models, streamed terrain, arena arches, planet layers and all campaign bosses. The boss tests run Babylon's NullEngine through intros, phase changes and defeat.
 - Previews without a server: `node scripts/serve.mjs` → `http://localhost:2789/vectorwings/?preview=1&mission=0&t=20&god`
   (`mode=Battle|Timed`, `ship=0..2`, `bots=0`, `clean` hides the HUD, `weak` = boss with 8 % HP, `quality=low|medium|high`; `preview=menu|map|hangar|options` opens a screen, `locked` keeps the map locks). The preview uses
   `src/client/net/loopback.js`, a JS copy of the room rules – keep it in step with `Room.cs`.
@@ -60,7 +60,8 @@ src/client               the browser part (bundled):
   level.js rail.js       wave expansion and movement patterns; the curved rail (rail coordinates s/x/y ↔ world)
   render/                stage (engine, sky shader, water shader, backdrop, post-processing, glow), kit (low-poly modelling), models (ship and pickup recipes, enemy registry), actors (views), fx (SPS effects)
                          interceptors, heavies, sentinels (enemy geometry), enemy-views (instancing and poses), paint (shared metal shader for enemies and bosses)
-  worlds/                themes, common (chunk streaming, terrain strips, trees), river, desert, orbit, city, frost, tempest, caldera, arena
+                         planets (animated campaign globes and the terrain seen from the bridge)
+  worlds/                themes, common (chunk streaming, terrain strips, trees), shores (canyon, waterfalls and lake settlements), river, desert, orbit, city, frost, tempest, caldera, arena
   bosses/                base (parts, armour, scheduling), finish (paint, edge lighting, hit and damage feedback), carapace (bevels and rings), signal (shared phase cues),
                          warden and river-armor (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
   convoy.js (evacuation ferries), hud.js input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
