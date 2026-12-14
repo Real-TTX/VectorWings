@@ -77,6 +77,11 @@ test('pilots bank, brake, boost and take hits independently while the flight pat
         a.place(pos, 0, 0, 0);
     }
     assert.ok(trim.z < .01 && condition.x === 0 && drive.z < .01);
+    for (let i = 0; i < 30; i++) {
+        stage.time += 1 / 60;
+        a.place(pos, 0, 0, 0, null, .35);
+    }
+    assert.ok(Math.abs(drive.y - .35) < .001 && drive.z < .01);
     a.dispose();
     b.dispose();
 });

@@ -100,7 +100,7 @@ export class Space {
         const cameras = script.shots.map(s => s.camera);
         this.fleet = cameras.includes('convoy') ? Array.from({ length: 12 }, () => ferry(stage)) : [];
         this.pilots = cameras.some(c => ['launch','home','orbit','escort'].includes(c)) ?
-            [design, 2, 1, 0].map((ship, slot) => new ShipView(stage, ship, slot, { shadow: false })) : [];
+            [design, 1, 2, 0].map((ship, slot) => new ShipView(stage, ship, slot, { shadow: false })) : [];
         this.lines = cameras.includes('launch') ? streaks(stage) : null;
     }
 

@@ -87,10 +87,12 @@ export class ShipView {
         trim.z += ((thrust < 0 ? 1.05 : 0) - trim.z) * brake;
         trim.w += (turn * .34 - trim.w) * flap;
 
-        const throttle = thrust > 0 ? 1 : thrust < 0 ? -.48 : 0;
+        // Cinematic launches ramp from formation speed to full thrust.
+        const throttle = thrust < 0 ? -.48 : thrust;
         this.power += (throttle - this.power) * (1 - Math.exp(-dt * (thrust > 0 ? 14 : 8)));
-        this.surge = thrust > 0 && !this.boosting ? 1 : this.surge * Math.exp(-dt * 5);
-        this.boosting = thrust > 0;
+        const boosting = thrust > .6;
+        this.surge = boosting && !this.boosting ? 1 : this.surge * Math.exp(-dt * 5);
+        this.boosting = boosting;
         this.spin = (this.spin + dt * (2.1 + this.power * 2.85)) % (2 * Math.PI);
         drive.set(t, this.power, this.surge, this.spin);
         this.flash = Math.max(0, this.flash - dt * 3.8);
