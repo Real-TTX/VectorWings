@@ -18,11 +18,13 @@ export class ShipView {
         this.model = new TransformNode('model' + slot, stage.scene);
         this.model.parent = this.root;
         ship.body.parent = this.model;
-        ship.glow.parent = this.model;
         this.model.rotationQuaternion = new Quaternion();
         this.exhaust = propulsion(stage, ship);
         this.exhaust.parent = this.model;
         this.power = 0;
+        this.surge = 0;
+        this.boosting = false;
+        this.spin = slot * .6;
         this.lastTime = stage.time;
         this.shadow = shadow ? flightShadow(stage, design) : null;
         this.cores = [];
@@ -44,8 +46,8 @@ export class ShipView {
         while (this.cores.length > count) this.cores.pop().dispose();
     }
 
-    /** Places the ship: position (world), heading yaw, pitch, bank roll and an extra spin (barrel roll / loops). */
-    place(position, yaw, pitch, roll, groundY = null, boost = 0) {
+    /** The root follows flight physics. The control surfaces and recoil are purely visual. */
+    place(position, yaw, pitch, roll, groundY = null, thrust = 0, damage = 0, charging = false, invulnerable = false) {
         this.root.position.copyFrom(position);
         Quaternion.RotationYawPitchRollToRef(yaw, pitch, roll, this.root.rotationQuaternion);
         const time = this.stage.time;
@@ -71,12 +73,33 @@ export class ShipView {
                     .setFloat('stepSize', this.stage.waterStep ?? 1).setFloat('amplitude', water ? water.amplitude ?? .6 : 0);
             }
         }
-        const dt = Math.max(0, time - this.lastTime);
+        const dt = Math.min(.1, Math.max(0, time - this.lastTime));
         this.lastTime = time;
-        const throttle = boost > 0 ? 1 : boost < 0 ? -.48 : 0;
-        this.power += (throttle - this.power) * (1 - Math.exp(-dt * (boost > 0 ? 14 : 8)));
-        this.exhaust.material.setFloat('time', time + this.slot * .83).setFloat('power', this.power)
-            .setFloat('bank', Math.min(1, Math.abs(Math.sin(roll)) * 1.65));
+        const t = time + this.slot * .83;
+        const { trim, drive, condition } = this.ship;
+        const turn = Math.max(-1, Math.min(1, -Math.sin(roll) * 1.48));
+        const lift = -Math.sin(pitch) * .63 + .022 * Math.sin(t * 3);
+        const flap = 1 - Math.exp(-dt * 16);
+        const brake = 1 - Math.exp(-dt * (thrust < 0 ? 10 : 7));
+        const limit = a => Math.max(-.57, Math.min(.57, a));
+        trim.x += (limit(lift - turn * .46) - trim.x) * flap;
+        trim.y += (limit(lift + turn * .46) - trim.y) * flap;
+        trim.z += ((thrust < 0 ? 1.05 : 0) - trim.z) * brake;
+        trim.w += (turn * .34 - trim.w) * flap;
+
+        const throttle = thrust > 0 ? 1 : thrust < 0 ? -.48 : 0;
+        this.power += (throttle - this.power) * (1 - Math.exp(-dt * (thrust > 0 ? 14 : 8)));
+        this.surge = thrust > 0 && !this.boosting ? 1 : this.surge * Math.exp(-dt * 5);
+        this.boosting = thrust > 0;
+        this.spin = (this.spin + dt * (2.1 + this.power * 2.85)) % (2 * Math.PI);
+        drive.set(t, this.power, this.surge, this.spin);
+        this.flash = Math.max(0, this.flash - dt * 3.8);
+        condition.set(this.flash, damage, condition.z + ((charging ? 1 : 0) - condition.z) * (1 - Math.exp(-dt * 7)),
+            invulnerable ? .42 + Math.sin(t * 29) * .28 : 0);
+        const kick = this.flash * Math.sin(this.flash * 13);
+        Quaternion.RotationYawPitchRollToRef(0, kick * .07, kick * .19, this.model.rotationQuaternion);
+        this.exhaust.material.setFloat('time', t).setFloat('power', this.power)
+            .setFloat('turn', turn).setFloat('surge', this.surge).setFloat('bank', Math.abs(turn));
     }
 
     setVisible(visible) {
@@ -86,15 +109,15 @@ export class ShipView {
         if (!visible) this.shadow?.setEnabled(false);
     }
 
-    /** Blinking while invulnerable. */
-    blink(on) {
-        this.model.setEnabled(on);
+    impact() {
+        this.flash = 1;
     }
 
     dispose() {
         this.shadow?.dispose(false, true);
         this.exhaust.dispose(false, true);
-        this.root.dispose(); // Body, glow and core materials belong to the stage.
+        this.ship.body.dispose(false, true);
+        this.root.dispose(); // Core materials belong to the stage.
     }
 }
 

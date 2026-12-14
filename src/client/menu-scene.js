@@ -55,7 +55,9 @@ export class MenuScene {
         if (this.mode === 'hangar' && this.hangar) {
             const p = rail.toWorld(s + 6, 0, 13, new Vector3());
             const spin = t * .35;
-            this.hangar.place(p, rail.heading(s) + spin, 0, Math.sin(t) * .06, null, 0);
+            const cycle = t % 8;
+            const thrust = cycle < 1.4 ? -1 : cycle > 2.4 && cycle < 3.8 ? 1 : 0;
+            this.hangar.place(p, rail.heading(s) + spin, Math.sin(t * 1.2) * .08, Math.sin(t) * .21, null, thrust);
             const desktop = innerWidth > 860;
             eye = rail.toWorld(s + 6 - 8.5, desktop ? 3.2 : 0, 14.6, new Vector3());
             look = rail.toWorld(s + 6, desktop ? 3.2 : 0, desktop ? 13 : 11.6, new Vector3());

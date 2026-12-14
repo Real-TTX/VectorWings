@@ -118,6 +118,8 @@ export class Game {
                 this.pilots.set(info.slot, p);
                 if (this.mode === 'Battle') p.view.setCores(info.cores);
             }
+            if (info.alive && p.alive && this.t >= p.invulnUntil &&
+                (info.shield < p.info.shield || info.cores < p.info.cores)) p.view.impact();
             p.info = info;
             const local = info.slot === this.slot || ((info.ai ?? info.bot) && this.driver);
             if (local && !p.sim) {
@@ -429,9 +431,10 @@ export class Game {
         let yaw = st[3];
         if (!this.arena) yaw += this.rail.heading(sRail + st[2]);
         const ground = this.world.groundY ? this.world.groundY(position) : (this.def?.key === 'orbit' ? null : 0);
-        p.view.place(position, yaw, st[4], st[5], ground, st[6] & FLAG.BOOST ? 1 : 0);
+        const thrust = st[6] & FLAG.BOOST ? 1 : st[6] & FLAG.BRAKE ? -1 : 0;
+        const health = this.mode === 'Battle' ? p.info.cores / 3 : p.info.shield / p.info.maxShield;
         const invuln = (p.info.invuln || t < p.invulnUntil) && p.alive;
-        p.view.blink(!invuln || Math.floor(t * 14) % 2 === 0);
+        p.view.place(position, yaw, st[4], st[5], ground, thrust, clamp(1 - health, 0, 1), !!(st[6] & FLAG.CHARGE), invuln);
         if (p.slot === this.slot) p.view.setVisible(p.alive && this.cameraMode !== 'cockpit' || (p.alive && !this.controllable()));
     }
 
@@ -614,6 +617,7 @@ export class Game {
     damagePilot(p, amount, position, kind = 'hit') {
         if (this.t < p.invulnUntil || p.info.invuln) return;
         p.invulnUntil = this.t + .5;
+        p.view.impact();
         this.report.d.push([p.slot, amount]);
         this.fx.burst(position, 14, kind === 'scrape' ? '#ffd08a' : '#ff9a6a', 18);
         if (p.slot === this.slot) {
@@ -1222,8 +1226,11 @@ export class Game {
                 this.railWorld(d + 1.4 + aim.s * 40, x + aim.x * 40, y + .55 + aim.y * 40, look);
                 roll = target[5] * .5;
             } else {
-                this.railWorld(d * .55 - 11.5, x * .62, y * .6 + 6.2, eye);
-                this.railWorld(d + 30, x * .8, y * .82 + 4.2, look);
+                // Follow the full braking travel. Keep room below the wings near
+                // the water and let the view widen as the ship surges forward.
+                const chaseHeight = y + 2.15 + Math.min(.5, (10 - y) * .22);
+                this.railWorld(Math.min(d, d * .68) - 9.8, x * .77, chaseHeight, eye);
+                this.railWorld(d + 30, x * .86, y * .84 + 4.4, look);
                 roll = target[5] * .1;
             }
             fov = 1 + (boosting ? .14 : 0) - (braking ? .06 : 0);

@@ -1,4 +1,4 @@
-// Shared surface treatment for boss sections and instanced enemies. Fold distances
+// Shared surface treatment for pilots, boss sections and instanced enemies. Fold distances
 // are baked once per template. In a squadron, only four numbers vary per instance.
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 
@@ -7,6 +7,15 @@ precision highp float;
 attribute vec3 position, normal, edgeDistance;
 attribute vec4 color;
 uniform mat4 world, viewProjection;
+#ifdef AIRFRAME
+attribute vec4 pivot, shaft;
+uniform vec4 trim, drive;
+varying float vLamp;
+vec3 rotatePart(vec3 p, vec3 axis, float angle) {
+    float c = cos(angle);
+    return p * c + cross(axis, p) * sin(angle) + axis * dot(axis, p) * (1. - c);
+}
+#endif
 #ifdef SQUADRON
 attribute vec4 rig;
 varying vec4 vState;
@@ -19,6 +28,22 @@ varying vec3 vWorld, vNormal, vPaint, vEdge, vLocal;
 void main() {
     vec3 local = position, N = normal;
     mat4 transform = world;
+    #ifdef AIRFRAME
+    // Both halves of each articulated part, including any running lights,
+    // rotate around the same physical seam without splitting the draw.
+    vLamp = shaft.w;
+    float joint = abs(pivot.w);
+    if (joint > .5) {
+        float angle;
+        if (joint < 1.5) angle = pivot.w < 0. ? trim.x : trim.y;
+        else if (joint < 2.5) angle = trim.z;
+        else if (joint < 3.5) angle = trim.w;
+        else if (joint < 4.5) angle = -drive.y * .22 - drive.z * .13 + .025 * sin(drive.x * 8. + pivot.x);
+        else angle = drive.w * sign(pivot.w);
+        local = pivot.xyz + rotatePart(local - pivot.xyz, shaft.xyz, angle);
+        N = rotatePart(N, shaft.xyz, angle);
+    }
+    #endif
     #ifdef SQUADRON
     vLamp = min(1., rig.z);
     #ifdef INSTANCES
@@ -59,7 +84,10 @@ const fragmentSource = `
 precision highp float;
 varying vec3 vWorld, vNormal, vPaint, vEdge, vLocal;
 uniform vec3 eye, sun, sky, ground, horizon, light;
-#ifdef SQUADRON
+#ifdef AIRFRAME
+varying float vLamp;
+uniform vec4 drive, trim, condition;
+#elif defined(SQUADRON)
 varying vec4 vState; // hit, charge, wing angle, damage
 varying float vLamp;
 #else
@@ -104,7 +132,31 @@ void main() {
     float wear = grain(vLocal * 5.);
     lit *= 1. + near * ((wear - .5) * .046 - .14 * exp(-edge * 5.));
     lit += mix(sky, light, day) * bevel * (.09 + .2 * key + .21 * day) * near * (.74 + wear * .65);
-    #ifdef SQUADRON
+    #ifdef AIRFRAME
+    float spin = drive.x * 9. + vLocal.x * 1.8;
+    float heat = .65 + .44 * drive.y + .32 * drive.z + .052 * sin(spin);
+    float rear = smoothstep(.5, 2.1, -vLocal.z);
+    float brake = smoothstep(.18, .8, trim.z);
+    // Cool spill behind the cockpit, brake lights on the deployed spoilers,
+    // and enamel that picks up the sky without bleaching out the white panels.
+    lit *= .88 + .09 * max(0., n.y);
+    lit += vec3(.012, .073, .16) * rear * heat * clamp(.5 - n.z, 0., 1.);
+    lit += vec3(.39, .13, .02) * brake * rear * max(-n.z, 0.);
+    lit *= 1. - condition.y * smoothstep(.18, .87, wear) * vec3(.32, .47, .52);
+    if (vLamp > .5) {
+        float intensity = 1.07 + .24 * heat + .48 * condition.z;
+        if (vLamp > 3.5) {
+            lit = mix(vPaint * intensity, vec3(1.75, .21, .035), brake);
+        } else if (vLamp > 1.5) {
+            lit = vPaint * (.67 + .79 * heat + .31 * sin(spin));
+        } else {
+            float beacon = smoothstep(.82, 1., sin(drive.x * 4.8 + abs(vLocal.x) * .42));
+            lit = vPaint * (intensity + beacon * .48);
+        }
+    }
+    lit += vec3(.04, .54, 1.) * rim * (condition.w + .64 * condition.z);
+    lit = mix(lit, vec3(1.67, .42, .12), condition.x * .82);
+    #elif defined(SQUADRON)
     float damage = vState.w * smoothstep(.08, .73, wear);
     lit *= 1. - vec3(.38, .55, .57) * damage;
     // Signals use the painted vertex colour. They stay crisp and can be
@@ -165,15 +217,19 @@ export function markFolds(mesh, { positions: p, normals: n }, scale = 1) {
     mesh.setVerticesData('edgeDistance', values, false, 3);
 }
 
-export function paintedMetal(stage, squadron = false) {
+export function paintedMetal(stage, kind = 'boss') {
     const attributes = ['position', 'normal', 'color', 'edgeDistance'];
     const uniforms = ['world', 'viewProjection', 'eye', 'sun', 'sky', 'ground', 'light', 'horizon', 'fogDensity'];
     const defines = stage.pipeline ? ['#define LINEAR_POST'] : [];
-    if (squadron) {
+    if (kind === 'pilot') {
+        attributes.push('pivot', 'shaft');
+        uniforms.push('trim', 'drive', 'condition');
+        defines.push('#define AIRFRAME');
+    } else if (kind === 'enemy') {
         attributes.push('rig', 'motion');
         defines.push('#define SQUADRON');
     } else uniforms.push('socket0', 'socket1', 'socket2', 'socket3', 'power', 'damage');
-    const material = new ShaderMaterial(squadron ? 'enemy-paint' : 'boss-paint', stage.scene,
+    const material = new ShaderMaterial(kind + '-paint', stage.scene,
         { vertexSource, fragmentSource }, { attributes, uniforms, defines });
     material.setVector3('eye', stage.camera.position);
     material.setVector3('sun', stage.sunDir);

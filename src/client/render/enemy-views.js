@@ -76,7 +76,7 @@ export class EnemyViews {
         if (this.templates.has(kind)) return this.templates.get(kind);
         const model = ENEMY_MODELS[kind]();
         const name = 'e-' + kind;
-        const metal = this.metal ??= paintedMetal(this.stage, true);
+        const metal = this.metal ??= paintedMetal(this.stage, 'enemy');
         const body = templateMesh(this.stage, metal, name, model.body, model, model.head ? null : model.glow);
         const head = model.head ? templateMesh(this.stage, metal, name + '-head', model.head, model, model.glow) : null;
         const t = { body, head, headY: model.headY ?? 0, radius: model.radius };

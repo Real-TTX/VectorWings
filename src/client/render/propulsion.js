@@ -1,9 +1,12 @@
-// One transparent draw for every exhaust, nozzle flare and wingtip streamer on a ship.
+// One transparent draw per ship. Vertex rows along the jets and wingtip
+// vortices let them bend and twist without updating buffers during flight.
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js';
+import { Color3 } from '@babylonjs/core/Maths/math.color.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { waterWaves } from './stage.js';
 
 const vertexSource = `
@@ -11,63 +14,123 @@ precision highp float;
 attribute vec3 position;
 attribute vec2 uv, uv2;
 uniform mat4 worldView, projection;
-uniform float time, power, radius, bank;
+uniform float time, power, radius, bank, turn, surge;
 varying vec2 vUV;
-varying float vKind, vPhase;
+varying float vKind, vPhase, vPulse;
+
+vec3 ribbonSide(vec3 axis, vec3 base) {
+    vec3 side = cross(axis, base);
+    return dot(side,side) < .00001 ? vec3(1.,0.,0.) : normalize(side);
+}
+
+// Keep the pulse ring centred on the bending wake throughout a turn.
+vec3 jetOffset(float t, float phase, float reach) {
+    float a = t * 9. - time * 10. + phase;
+    float x = .011 * sin(a) - turn * .047;
+    float y = .007 * cos(a) - .047;
+    vec3 bend = worldView[0].xyz * x + worldView[1].xyz * y;
+    return (bend * t - worldView[2].xyz) * (t * reach);
+}
+
 void main() {
-    // Keep the ribbon aligned to the axis of thrust, even in a roll or side view.
+    float t = uv.y, kind = uv2.x;
+    float boost = max(power, 0.), brake = max(-power * 2., 0.);
+    float phase = position.x * 4.7;
+    float pulse = .68 * sin(11. * time + phase) + .32 * sin(28. * time + phase * 1.7);
     vec3 base = (worldView * vec4(position, 1.)).xyz;
-    vec3 axis = normalize(-worldView[2].xyz);
-    vec3 normal = cross(axis, normalize(base));
-    vec3 side = dot(normal,normal) < .00001 ? vec3(1.,0.,0.) : normalize(normal);
-    float phase = position.x * 6.1;
-    float pulse = sin(time * 22. + phase) + .4 * sin(time * 37. - phase);
-    if (uv2.x < .5) {
-        float reach = (1.62 + radius * 2.7 + power * 2.5) * (1. + pulse * .058);
-        base += axis * uv.y * reach + side * uv.x * radius * (1.48 + .32 * power);
-    } else if (uv2.x < 1.5) {
-        base.xy += vec2(uv.x, uv.y * 2. - 1.) * radius * (1.45 + .22 * power);
+    vec3 axis = -worldView[2].xyz;
+    vec3 right = worldView[0].xyz, up = worldView[1].xyz;
+    float scale = length(axis);
+    // Keep the tip clear of the near plane during close camera passes.
+    float limit = max(.01, .86 * (base.z - .4) / max(.001, -axis.z));
+    float reach = (2.43 + radius * 2.4 + boost * 2.55 + surge * .81 - 1.92 * brake) * (1. + pulse * .064);
+    reach = min(reach, limit);
+    vec3 p = base;
+    if (kind < .5) {
+        p += jetOffset(t, phase, reach);
+        float width = .64 + .36 * smoothstep(0., .12, t);
+        p += ribbonSide(axis, base) * uv.x * radius * (1.56 + .25 * boost + .19 * surge) * scale * width;
+    } else if (kind < 1.5) {
+        // The small corona still reads in a completely axial rear view.
+        p.xy += vec2(uv.x, t * 2. - 1.) * radius * scale * (.92 + .28 * boost + .13 * pulse);
+    } else if (kind < 2.5) {
+        // A compression ring rides the front of a fresh burst of thrust.
+        vec2 q = vec2(uv.x, t * 2. - 1.);
+        p += jetOffset(.12 + (1. - surge) * .75, phase, reach);
+        p += (right * q.x + up * q.y) * radius * (2.31 - 1.17 * surge) * min(1., surge * 9.);
     } else {
-        float span = uv.y * (1.3 + power * 3.8 + bank * 1.5);
-        base += axis * span + side * uv.x * (.06 + uv.y * .12);
-        base.y += .035 * uv.y * sin(time * 14. + phase);
+        // Counter-rotating filaments at the tips. Their centres start at the
+        // actual wing lights and diverge gradually, never crossing the fuselage.
+        float signX = sign(position.x);
+        float curl = time * 8. - 12. * t + uv2.y * 3.14159;
+        float arc = t * t * (bank + .37 * boost);
+        float reachTip = min(limit, 1.67 + 3.6 * boost + 2.45 * bank);
+        float twist = (.027 + t * .19) * t;
+        float x = signX * (.22 * arc + twist * cos(curl)) - .83 * turn * arc;
+        float y = .14 * arc + twist * sin(curl);
+        p += axis * (reachTip * t) + right * x + up * y;
+        float wind = min(1., (boost + max(0., bank - .2)) * 18.);
+        p += ribbonSide(axis, base) * uv.x * scale * (.079 + t * .045) * (1. - .43 * uv2.y) * wind;
     }
-    gl_Position = projection * vec4(base, 1.);
+    gl_Position = projection * vec4(p, 1.);
     vUV = uv;
-    vKind = uv2.x;
+    vKind = kind + uv2.y;
     vPhase = phase;
+    vPulse = pulse;
 }`;
 
 const fragmentSource = `
 precision highp float;
-uniform float time, power, bank;
+uniform float time, power, bank, surge;
+uniform vec3 accent;
 varying vec2 vUV;
-varying float vKind, vPhase;
+varying float vKind, vPhase, vPulse;
+
 void main() {
     float t = vUV.y;
     float edge = abs(vUV.x);
+    float boost = max(power, 0.);
+    float brake = max(-power * 2., 0.);
     vec3 light;
     float opacity = 0.;
     if (vKind < .5) {
-        // Bright expansion cells move down the white core inside a softer blue plume.
-        float flicker = t * 32. - time * 25. + vPhase;
-        float cell = sin(flicker + .6 * sin(t * 15. + time * 8.));
-        float w = edge / max(.035, 1. - t * .9);
-        float core = 1. - smoothstep(.04, .35 + .055 * cell, w);
-        float sheath = 1. - smoothstep(.05, .62, w);
-        float haze = (1. - smoothstep(0., 1., edge)) * (1. - t);
-        float fade = 1. - smoothstep(.08, 1., t);
-        light = vec3(.004, .095, .47) * haze + vec3(.005, .55, 1.06) * sheath;
-        light += vec3(.68, 1.23, .79) * core * (1.1 + .21 * cell - t);
-        light *= fade * (.91 + power * .32);
-        opacity = (.82 * sheath + .17 * haze) * fade;
+        // A train of hot diamonds expands inside the cobalt sheath. Offset
+        // each jet so even the four outlets on the Bastion breathe separately.
+        float flow = t * (3.4 + boost) - time * 3.17 + vPhase;
+        float cell = 1. - abs(fract(flow) * 2. - 1.);
+        float taper = max(.023, 1. - .977 * t);
+        float w = edge / taper;
+        float envelope = .33 + .127 * cell + .017 * vPulse;
+        float core = 1. - smoothstep(.025, .09 + .24 * cell, w);
+        float hot = 1. - smoothstep(.08, .23, abs(fract(flow) - .5) + .79 * w);
+        float skin = 1. - smoothstep(envelope - .08, envelope, w);
+        float halo = 1. - smoothstep(.1, .95, edge + t * .71);
+        float rim = 1. - smoothstep(.02, .09, abs(w - envelope));
+        float fade = 1. - smoothstep(.35, 1., t);
+        float tongue = 1. - smoothstep(.29, .75, t - .08 * cell);
+        light = vec3(.002,.07,.29) * halo + vec3(.009,.17,.92) * skin * fade;
+        light += vec3(.002,.61,.51) * skin * tongue + vec3(.008,.33,.62) * rim * fade;
+        light += vec3(.4,1.68,.54) * (core * (.44 + .55 * tongue) + hot * 2.3) * fade;
+        light *= (1. + .24 * boost + .33 * surge - .34 * brake + .06 * vPulse);
+        opacity = (.91 * skin + .06 * halo) * fade;
     } else if (vKind < 1.5) {
-        vec2 p = vec2(vUV.x, t * 2. - 1.);
-        float flare = max(0., 1. - dot(p,p));
-        light = vec3(.01, .4, .94) * flare * flare * flare * (.83 + .45 * power);
+        vec2 q = vec2(vUV.x, t * 2. - 1.);
+        float d = dot(q,q);
+        float flare = max(0., 1. - d);
+        float centre = 1. - smoothstep(0., .18, d);
+        light = (vec3(.01,.23,.69) * flare * flare * flare + vec3(.27,.75,.66) * centre)
+            * (.76 + .47 * boost + .36 * surge + .19 * vPulse - .42 * brake);
+    } else if (vKind < 2.5) {
+        float d = length(vec2(vUV.x, t * 2. - 1.));
+        float wave = 1. - smoothstep(.025,.16,abs(d - .76));
+        light = vec3(.042,.68,1.32) * wave * surge;
     } else {
-        float line = 1. - smoothstep(0., .72, edge);
-        light = vec3(.47, .78, 1.) * line * line * (1. - t) * (power * .8 + bank * .36);
+        float wind = clamp(boost + .72 * smoothstep(.2, 1., bank), 0., 1.) * (1. - .6 * brake);
+        float strand = 1. - smoothstep(.04, .72, edge);
+        float steam = (1. - t) * wind * (.73 + .18 * sin(t * 19. - time * 13. + vPhase));
+        vec3 color = vKind < 3.5 ? vec3(.36,.88,1.) : mix(vec3(.23,.52,.94), accent, .45) * .57;
+        light = color * strand * steam;
+        opacity = .23 * strand * steam;
     }
     gl_FragColor = vec4(light, opacity);
 }`;
@@ -75,29 +138,40 @@ void main() {
 export function propulsion(stage, ship) {
     const data = new VertexData();
     data.positions = []; data.uvs = []; data.uvs2 = []; data.indices = [];
-    function ribbon(origin, kind) {
-        const base = data.positions.length / 3;
-        for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
-            data.positions.push(origin.x, origin.y, origin.z);
-            data.uvs.push(x, y);
-            data.uvs2.push(kind, 0);
+    function ribbon(origin, kind, rows, strand = 0) {
+        for (let i = 0; i <= rows; i++) {
+            const base = data.positions.length / 3;
+            for (const x of [-1, 1]) {
+                data.positions.push(origin.x, origin.y, origin.z);
+                data.uvs.push(x, i / rows);
+                data.uvs2.push(kind, strand);
+            }
+            if (i < rows) data.indices.push(base, base + 1, base + 3, base, base + 3, base + 2);
         }
-        data.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     for (const engine of ship.engines) {
-        ribbon(engine, 0);
-        ribbon(engine, 1);
+        ribbon(engine, 0, 9);
+        ribbon(engine, 1, 1);
+        ribbon(engine, 2, 1);
     }
-    for (const tip of ship.wingtips) ribbon(tip, 2);
+    for (const tip of ship.wingtips) {
+        ribbon(tip, 3, 14);
+        ribbon(tip, 3, 14, 1);
+    }
     const mesh = new Mesh('exhaust', stage.scene);
     data.applyToMesh(mesh);
+    // The CPU vertices sit at the outlets. Include full boost so a teammate's
+    // wake stays visible while its hull passes out of frame.
+    mesh.getBoundingInfo().reConstruct(new Vector3(-5, -2, -11), new Vector3(5, 2, 0));
     mesh.isPickable = false;
     const material = new ShaderMaterial('ion', stage.scene, { vertexSource, fragmentSource }, {
         attributes: ['position', 'uv', 'uv2'],
-        uniforms: ['worldView', 'projection', 'time', 'power', 'radius', 'bank'],
+        uniforms: ['worldView', 'projection', 'time', 'power', 'radius', 'bank', 'turn', 'surge', 'accent'],
         needAlphaBlending: true
     });
     material.setFloat('radius', ship.nozzleRadius);
+    material.setFloat('turn', 0).setFloat('surge', 0);
+    material.setColor3('accent', Color3.FromHexString(ship.accent));
     material.backFaceCulling = false;
     material.disableDepthWrite = true;
     // Keep an opaque core over bright skies while the very edges remain additive.
