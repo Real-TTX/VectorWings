@@ -1,7 +1,7 @@
 // The deterministic part of a mission: which enemy flies where at mission time t, when it fires, where the pickups lie.
 // Every client computes the same poses from Levels.json; the room only decides hit points, kills and pickups.
 // Enemy ids are the running number over all waves (the room numbers them the same way), pickups 5000+, drops 6000+id.
-import data from '../VectorWings.Core/Levels.json';
+import data from '../VectorWings.Core/Levels.json' with { type: 'json' };
 
 export const LEVELS = data;
 export const KINDS = data.kinds;

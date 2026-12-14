@@ -1,6 +1,7 @@
 // Shared parts of the bosses: the scheduling of attacks (deterministic on every client), part meshes and their state.
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { BossFinish } from './finish.js';
 
 /** Calls fn(k, time) for every time start + offset + k·period inside (t0, t1]. */
 export function every(t0, t1, start, period, offset, fn) {
@@ -16,6 +17,7 @@ export class BossBase {
     constructor(stage, def) {
         this.stage = stage;
         this.def = def;
+        this.finish = new BossFinish(stage);
         this.root = new TransformNode('boss', stage.scene);
         this.root.rotationQuaternion = new Quaternion();
         this.root.setEnabled(false);
@@ -41,7 +43,9 @@ export class BossBase {
     }
 
     mesh(geo, name, parent, material = this.stage.flat) {
-        const mesh = geo.build(name, this.stage.scene, material);
+        const mesh = material === this.stage.flat || material === this.stage.flatShiny
+            ? this.finish.build(geo, name, this.stage)
+            : geo.build(name, this.stage.scene, material);
         mesh.parent = parent;
         return mesh;
     }
@@ -50,6 +54,7 @@ export class BossBase {
         const mesh = geo.build(name, this.stage.scene, this.stage.glowMaterial(color, intensity));
         mesh.parent = parent;
         this.stage.addGlow(mesh);
+        this.stage.glow.setEffectIntensity(mesh, .35);
         return mesh;
     }
 
@@ -102,7 +107,9 @@ export class BossBase {
     }
 
     dispose() {
-        this.root.dispose(false, true);
+        // Glow and unlit materials belong to the stage and can be reused next mission.
+        this.root.dispose();
+        this.finish.metal.dispose();
     }
 }
 

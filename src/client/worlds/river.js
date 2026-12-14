@@ -18,8 +18,8 @@ function cliffHeight(s, side) {
     return 24 + fbm(s / 100, side * 5.7, 33) * 44 + 9 * Math.sin(s / 87 + side * 2.2);
 }
 
-function profile(s, side) {
-    const w = riverWidth(s), c = cliffBase(s, side), h = cliffHeight(s, side);
+function profile(s, side, w) {
+    const c = cliffBase(s, side), h = cliffHeight(s, side);
     const j = (k, a) => (noise2(s / 16, k * 7.3 + side * 31, 5) - .5) * a;
     const ledge = 13 * (noise2(s / 42, side * 13, 36) - .5);
     return [
@@ -86,16 +86,20 @@ function buildArch(geo, rail, prop) {
     }
 }
 
-function buildHarbour(geo, rail, s0, s1, random) {
+function buildHarbour(geo, rail, s0, s1, random, width) {
     for (const side of [-1, 1]) {
         for (let s = s0 + 10; s < s1; s += 26) {
-            const w = riverWidth(s);
+            const w = width(s);
             // Pier into the river
-            const pier = railPoint(rail, s, side * (w - 2), .6);
+            const pier = railPoint(rail, s, side * w, .6);
             const heading = rail.heading(s);
             geo.at({ x: pier[0], y: pier[1], z: pier[2], yaw: heading }, g => {
-                g.box(side * -3, 0, 0, 10, 1.2, 5, '#8a6a4e', { top: '#a7825e' });
-                for (const dz of [-2, 2]) g.box(side * -7, -2, dz, .7, 5, .7, '#5d4636');
+                g.box(0, 0, 0, 8, 1.2, 5, '#545362', { top: '#89868b' });
+                g.box(side * -4, .45, 0, .45, .35, 4.85, '#ffc24a');
+                for (const dz of [-2, 2]) {
+                    g.box(side * -3.4, -1.2, dz, .96, 5, .91, '#252e45', { top: '#e4ebec' });
+                    g.box(side * -3.4, 1.04, dz, 1.01, .22, .97, '#fbae46');
+                }
             });
             const yard = railPoint(rail, s, side * (w + 12), 1.6);
             geo.at({ x: yard[0], y: yard[1], z: yard[2], yaw: heading }, g => {
@@ -108,6 +112,8 @@ function buildHarbour(geo, rail, s0, s1, random) {
                     // Crane
                     g.box(side * -4, 7, 0, 1.2, 14, 1.2, '#f0b429');
                     g.box(side * -9, 14, 0, 13, 1, 1, '#f0b429');
+                    g.box(side * -4.7, 12.9, 0, 3.2, 1.79, 2.4, '#30415a', { top: '#ffcb57', front: '#405776' });
+                    g.box(side * -7.7, 10.1, 0, .76, 6.7, .69, '#b97134', { shiftX: side * -6.1 });
                     g.box(side * -14, 10, 0, .3, 7, .3, '#3a3a3a');
                     g.box(side * -14, 6.4, 0, 2.6, 2.4, 4.6, colors[Math.floor(random() * 5)]);
                 }
@@ -134,19 +140,27 @@ export function createRiver(stage, { rail, level }) {
     });
     const clear = Vector4.Zero();
     const harbour = level.props.find(p => p.kind === 'harbour');
+    // The Warden slides up to 11 m off centre. Give its outriggers and the
+    // quays room to pass each other, even at the narrowest bend of the river.
+    const width = s => {
+        const w = riverWidth(s);
+        if (!harbour || s <= harbour.s) return w;
+        const u = Math.min(1, (s - harbour.s) / 160);
+        return w + (34 + 1.25 * Math.sin(s / 83) - w) * u * u * (3 - 2 * u);
+    };
     const streamer = new ChunkStreamer(stage, {
         length: 60,
         build(k, s0, s1) {
             const geo = new Geo({ vary: .07, seed: seed + k });
             const random = chunkRandom(seed, k);
             for (const side of [-1, 1]) {
-                terrainStrip(geo, rail, s0, s1, 12, s => profile(s, side), color, side);
+                terrainStrip(geo, rail, s0, s1, 12, s => profile(s, side, width(s)), color, side);
                 // Trees on the green bank and the plateau
                 for (let i = 0; i < 7; i++) {
                     const s = s0 + random() * (s1 - s0);
                     const top = random() < .55;
                     const c = cliffBase(s, side), h = cliffHeight(s, side);
-                    const x = top ? c + 14 + random() * 60 : riverWidth(s) + 9 + random() * Math.max(1, c - riverWidth(s) - 13);
+                    const x = top ? c + 14 + random() * 60 : width(s) + 9 + random() * Math.max(1, c - width(s) - 13);
                     const y = top ? h + 1.5 + (x - c - 14) / 60 * 2 : 2;
                     const p = railPoint(rail, s, side * x, y);
                     tree(geo, p[0], p[1], p[2], 1.9 + random() * 2.6, random);
@@ -162,7 +176,7 @@ export function createRiver(stage, { rail, level }) {
                 }
                 if (random() < .55) {
                     const s = s0 + random() * (s1 - s0);
-                    const p = railPoint(rail, s, side * (riverWidth(s) + 1 + random() * 3), .2);
+                    const p = railPoint(rail, s, side * (width(s) + 1 + random() * 3), .2);
                     boulder(geo, p[0], p[1], p[2], 1.6 + random() * 2, '#a46a4e');
                 }
             }
@@ -174,7 +188,7 @@ export function createRiver(stage, { rail, level }) {
                 });
             }
             for (const arch of arches) if (arch.s >= s0 && arch.s < s1) buildArch(geo, rail, arch);
-            if (harbour && s1 > harbour.s && s0 < harbour.s + 900) buildHarbour(geo, rail, Math.max(s0, harbour.s), Math.min(s1, harbour.s + 900), random);
+            if (harbour && s1 > harbour.s && s0 < harbour.s + 900) buildHarbour(geo, rail, Math.max(s0, harbour.s), Math.min(s1, harbour.s + 900), random, width);
             return [finish(geo, 'river' + k, stage)];
         }
     });

@@ -13,7 +13,7 @@ import { PilotSim, FLAG } from './pilot.js';
 import { Cockpit } from '../render/cockpit.js';
 import { Bot, FORMATION } from './bots.js';
 import { SLOT_CREW, avatarOf } from '../hud.js';
-import { INTRO, BOSS_INTRO, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
+import { INTRO, BOSS_INTRO, PHASE_BREAK, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
 
 const BOLT_SPEED = 180, BOLT_LIFE = 1.05, SHOT_LIFE = 6, BOMB_SPEED = 90, BOMB_RADIUS = 24, ARENA_BOMB_RADIUS = 20;
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
@@ -741,6 +741,8 @@ export class Game {
         const hp = b?.hp ?? this.def.bossDef.parts.map(([, h]) => h);
         return {
             rail: this.rail, sRail, t, introU: intro, fightT: Math.max(0, t - fightStart), phase, phaseStart, phaseT: Math.max(0, t - phaseStart),
+            // Targets are already live during the ceasefire before the first volley.
+            opening: Math.max(0, t - phaseStart + (phase > 0 ? PHASE_BREAK : 0)),
             hp, max: b?.max ?? hp, downT: b?.down >= 0 ? t - b.down : -1
         };
     }
@@ -754,6 +756,7 @@ export class Game {
         if (!active || hidden) return;
         boss.pose(info);
         boss.tick(dt, info, this.fx);
+        boss.finish.update(boss.parts, dt, info);
         if (this.phase === 'boss' && info.downT < 0 && this.tPrev >= this.def.bossAt + BOSS_INTRO - .05) {
             boss.attacks(this.tPrev, t, info, shot => {
                 const origin = this.rail.fromWorld(shot.origin);

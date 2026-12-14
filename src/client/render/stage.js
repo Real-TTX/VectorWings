@@ -82,6 +82,8 @@ Effect.ShadersStore.vwWaterFragmentShader = `
 precision highp float;
 uniform vec3 deep; uniform vec3 shallow; uniform vec3 foam; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 skyColor;
 uniform vec4 overpass;
+uniform vec4 wake;
+uniform float draft;
 uniform vec3 eye; uniform vec3 fogColor; uniform float fogDensity; uniform float level; uniform float amplitude; uniform float flash; uniform float time;
 varying vec3 vWorld;
 float eddy(vec2 p) {
@@ -130,6 +132,22 @@ void main() {
         float offset = max(0., 19. - .014 * across * across);
         float shadow = 1. - smoothstep(7., 13., abs(along + offset + swell + current));
         col *= mix(vec3(1.), vec3(.45, .57, .81), shadow);
+    }
+    if (draft > .001) {
+        vec2 delta = p - wake.xy;
+        float aft = dot(delta, wake.zw);
+        float across = abs(dot(delta, vec2(wake.w, -wake.z)));
+        // A broken bow wave forks around the keel and the two outriggers.
+        float bow = aft + 24. - across * .76;
+        float shadow = (1. - smoothstep(13., 21., across)) * (1. - smoothstep(17., 30., abs(aft + 1.)));
+        col *= 1. - shadow * draft * vec3(.73, .66, .52);
+        float chop = current + .74 * swell + .39 * sin(aft * 1.9 - time * 8.);
+        float tip = min(abs(bow), abs(aft + 16. - abs(across - 13.) * 1.9));
+        float spray = 1. - smoothstep(.1, 2.8, tip + 1.7 * chop);
+        spray += .7 * (1. - smoothstep(0., 4.5, abs(across - 15. - .23 * aft + 1.7 * chop)));
+        spray *= 1. - smoothstep(16., 25., across);
+        spray *= smoothstep(-24., -15., aft) * (1. - smoothstep(14., 39., aft));
+        col = mix(col, foam, draft * min(.94, spray * (.75 + chop * .18)));
     }
     float f = exp(-pow(dist * fogDensity, 2.0));
     col = mix(fogColor, col, clamp(f, 0.0, 1.0));
@@ -335,6 +353,8 @@ export class Stage {
         material.setFloat('level', water.level ?? 0);
         material.setFloat('amplitude', water.amplitude ?? .6);
         material.setVector4('overpass', Vector4.Zero());
+        material.setVector4('wake', Vector4.Zero());
+        material.setFloat('draft', 0);
         material.setFloat('flash', 0);
         mesh.material = material;
         this.waterLevel = water.level ?? 0;

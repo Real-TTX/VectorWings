@@ -2,6 +2,7 @@
 // so the game can be developed and shown without a MatGame host. Online and in the app the C# room decides.
 import { LEVELS, KINDS, PICKUP_BASE, DROP_BASE, DRONE_BASE } from '../level.js';
 
+export const PHASE_BREAK = 1.5;
 export const INTRO = 6, BOSS_INTRO = 7, OUTRO = 9, COUNTDOWN = 4, BATTLE_TIME = 180;
 const SHIELD = [100, 85, 130], BOMBS = [3, 2, 3];
 const CREW = ['Mira', 'Brakk', 'Sola', 'Pip'];
@@ -120,7 +121,7 @@ export class LoopbackRoom {
                 this.event('bossdown', p.slot);
             } else {
                 b.phase++;
-                b.start = this.time + 1.5;
+                b.start = this.time + PHASE_BREAK;
                 this.event('phase', p.slot, [b.phase]);
             }
         }

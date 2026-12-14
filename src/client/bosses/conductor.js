@@ -3,42 +3,99 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Geo } from '../render/kit.js';
 import { ease } from './base.js';
-import { ring, SignalBoss, TAU } from './signal.js';
+import { SignalBoss } from './signal.js';
+import { plate, ring, TAU } from './carapace.js';
 
-const BASALT = '#201831', SLATE = '#493656', BRASS = '#df8d4a', GILT = '#ffdb8d', RED = '#9b2548';
+const BASALT = '#171126', SLATE = '#483c69', BRASS = '#cb7935', GILT = '#ffdb88', RED = '#9b2149';
+const BONE = '#fff1de', ROSE = '#ff467d', ONYX = '#09091d', LILAC = '#ac9bc4';
 const BEAT = .76;
 
 function choir() {
-    const g = new Geo();
-    ring(g, -3, 12.9, 10.1, 3.2, 16, SLATE, .09);
-    ring(g, -1.32, 12.5, 12, .5, 16, BRASS, .09);
-    ring(g, -1.28, 11.6, 10.4, .45, 16, BASALT, .14);
-    for (let i = 0; i < 16; i++) g.at({ roll: i * TAU / 16 }, m => {
-        const height = i % 4 === 0 ? 6.8 : i % 2 ? 1.8 : 3.4;
-        m.box(0, 12 + height / 2, -3, 2.2, height, 3, BASALT, { front: RED, tx: .12, tz: .13 });
-        m.box(0, 11.5, -1, 1, 2.6, 1.6, BRASS, { tx: .4, tz: .43, top: GILT });
+    // The escapement turns against the inner wheel. The spaces between the
+    // alabaster ribs let the sky show through on the horizon.
+    const g = new Geo({ vary: .038 });
+    ring(g, -3, 13.42, 10.77, 3.2, 20, BASALT, .073);
+    ring(g, -1.32, 13.19, 12.62, .5, 20, BRASS, .08);
+    ring(g, -1.15, 11.59, 10.64, .62, 20, SLATE, .11);
+    for (let i = 0; i < 20; i++) g.at({ roll: i * TAU / 20 }, m => {
+        const height = i % 5 === 0 ? 8.6 : i % 5 === 2 || i % 5 === 3 ? 4.65 : 2.26;
+        m.at({ y: 12.78, sy: height / 5 }, q => {
+            plate(q, [[-1.42, -.14], [-1.22, 2.26], [0, 5], [1.22, 2.26], [1.42, -.14]], -1.12, 3.37, SLATE, LILAC, .28);
+            plate(q, [[-1.25, .6], [0, 5.07], [1.25, .6], [0, .14]], -.97, 1.71, RED, BRASS, .31);
+            plate(q, [[-.5, 1.07], [0, 4.72], [.5, 1.07], [0, .37]], -.74, .83, BONE, GILT);
+        });
+        plate(m, [[-1.09, 12.71], [0, 14.19], [1.09, 12.71], [0, 10.41]], -.44, 1.71, BASALT, BRASS, .27);
+        m.ico(0, 12.65, -.45, .55, GILT, { sy: 1.38, sz: .73 });
     });
     return g;
 }
 
 function resonator(side) {
-    const g = new Geo();
+    const g = new Geo({ vary: .04 });
     g.at({ sx: side }, m => {
         m.loft([
-            { z: -7, w: 3, h: 12 }, { z: -3, w: 7.7, h: 17 },
+            { z: -7, w: 3, h: 12 }, { z: -3, w: 9.7, h: 17 },
             { z: 1.7, w: 8, h: 10 }, { z: 4, w: 4.5, h: 5 }
         ], 6, BASALT, { colors: (_, face) => [SLATE, BASALT, RED, SLATE, RED, BASALT][face] });
+        // Three fluted spires at different pitches rise from each resonator.
         for (let i = 0; i < 3; i++) {
-            const x = i * 2.25, length = 7 + 4 * i;
-            m.box(x, 4 + length / 2, -2, 1.8, length, 4, BASALT, { tx: .64, tz: .5, front: SLATE });
-            m.box(x, 5 + length, -2, 1.22, 2.6, 2.2, BRASS, { tx: .04, tz: .12, front: GILT });
-            m.box(x, 4.5 + i * 1.5, .3, 2, .8, 2, BRASS);
+            const x = i * 2.26 - .72, height = 11 + 3.44 * i;
+            m.at({ x, z: -.55 - i * .41, roll: -.06 * i }, s => {
+                plate(s, [[-1.35, 2], [-.91, height], [0, height + 3], [.91, height], [1.35, 3.26]], 1.25, 4.34, BASALT, LILAC, .26);
+                plate(s, [[-.91, height - 1.45], [0, height + 3.08], [.91, height - 1.45]], 1.46, 1.5, BRASS, GILT);
+                plate(s, [[-.84, height - 1.48], [0, height - .53], [.84, height - 1.48], [0, height - 2.25]], 1.52, .87, BONE, GILT);
+                for (const y of [height - 2.86, 5.6 + i * 1.58]) s.box(0, y, .64, 2.2, .47, 2.11, BRASS, { top: GILT });
+            });
         }
-        m.box(3.2, -4.5, -1, .2, 12, 1, BASALT, { tx: 15, tz: 4, shiftX: .8, front: RED });
-        m.at({ x: 4.9, y: .5, z: 0, roll: -.7 }, s => {
-            s.box(0, 1, 0, 3.4, 9.5, 4, SLATE, { tx: .1, tz: .1, front: BRASS });
+        plate(m, [[-3, .46], [1.93, 7.72], [9.44, 11.85], [7, 3.46], [3.19, -.46]], 1.65, 4, RED, BRASS);
+        plate(m, [[1.82, 4.95], [9.76, 11.95], [6.91, 4.81], [3.11, 2]], 2.1, 2, BONE, GILT);
+        plate(m, [[.2, 2.27], [5.36, 4.72], [11.48, 5.88], [6.71, .61], [2, -.75]], 2.4, 3.49, SLATE, LILAC);
+        plate(m, [[3.14, 2.41], [11.6, 6], [6.71, 2.28], [4, 1.67]], 2.61, .83, BONE, GILT);
+        // Long, forked counterweights balance the spires.
+        plate(m, [[-2.1, 2.71], [5, .57], [2.83, -8.7], [-.95, -14.96]], 1.64, 4.1, SLATE, LILAC);
+        plate(m, [[-1.91, -.71], [3.6, -.43], [-.95, -14.96]], 1.91, 2.24, RED, BRASS, .33);
+        plate(m, [[-.6, -2.91], [1.74, -3.76], [-.54, -11.81]], 2.24, 1.63, BONE, GILT);
+        plate(m, [[2.34, -1.46], [6.62, .79], [6.5, -4.51], [4.1, -8.94]], .86, 4.45, RED, BRASS);
+        plate(m, [[2.78, -.57], [6.77, 1.46], [5.82, -.55], [2.43, -2.41]], 1.08, .74, BONE, GILT);
+        for (const sign of [-1, 1]) m.at({ sy: sign }, s => {
+            plate(s, [[-3.68, .69], [-2.7, 5.1], [.57, 6.46], [4.76, 3.3], [4, .21]], 3.16, 2.68, BASALT, BRASS);
+            plate(s, [[-2.71, 3.05], [.46, 5.64], [3.13, 3.48], [.42, 4.1]], 3.44, 1.49, BONE, GILT);
         });
     });
+    return g;
+}
+
+// The four overlapping pieces of the mask fold clear of the transmitter.
+function petal(index) {
+    const g = new Geo({ vary: .032 });
+    plate(g, [[-4.33, -.23], [0, -4.58], [4.33, -.23], [3.57, 1.13], [-3.57, 1.13]], 1.28, 3.84, BASALT, BRASS, .1);
+    plate(g, [[-3.26, .97], [0, -4.22], [3.26, .97]], 1.68, 1.27, RED, BRASS);
+    // On the last beat the polished backs of all four leaves turn towards the pilot.
+    g.at({ sz: -1 }, m => {
+        plate(m, [[-3.77, .31], [0, -4.1], [3.77, .31]], 2.73, 1.07, SLATE, BRASS);
+        plate(m, [[-2.67, .1], [0, -3.76], [2.67, .1]], 2.96, .67, RED, GILT);
+        plate(m, [[-.9, -.37], [0, -2.91], [.9, -.37]], 3.15, .41, BONE, GILT);
+        m.box(0, .66, 2.21, 6.89, .6, 1.45, BRASS, { top: GILT });
+    });
+    if (index % 2 === 0) {
+        const top = index === 0;
+        g.mirror(m => {
+            plate(m, [[.15, -.57], [4.11, -.45], [top ? 3.22 : 2.36, top ? 4.23 : 2.5], [.74, 1.73]], 1.96, 2.75, SLATE, LILAC);
+            plate(m, [[.82, -.57], [2.25, .12], [top ? 3.22 : 2.36, top ? 4.24 : 2.51]], 2.21, 1.69, BONE, GILT);
+        });
+        plate(g, [[0, -4.58], [-1.72, .76], [0, top ? 6.21 : 3.75], [1.72, .76]], 2.55, 2.23, BRASS, GILT);
+        plate(g, [[0, -3.73], [-1.22, .72], [0, top ? 4.5 : 2.99], [1.22, .72]], 2.84, 1.48, BASALT, BONE);
+        g.ico(0, .64, 2.86, .73, ROSE, { sy: 2, sz: .72 });
+    } else {
+        g.at({ sx: index === 1 ? 1 : -1 }, m => {
+            plate(m, [[-3.6, -.11], [1.69, -3.1], [3.78, -2.61], [4.3, 1.66], [1.5, 2.82]], 1.99, 2.38, SLATE, LILAC);
+            plate(m, [[-2.24, -2.74], [1.24, -4.1], [3.2, 1.73], [2.89, 3.72]], 2.34, 1.57, ONYX, BRASS);
+            plate(m, [[-.58, -3.72], [1.27, -2.76], [3.06, 3.47], [.88, .97]], 2.82, 1.7, BONE, GILT);
+            plate(m, [[-1.28, -3.31], [1.55, 2.1], [-.73, .37]], 2.74, 1.22, ROSE, RED);
+            plate(m, [[-3.22, -.56], [-1.34, -2.22], [-.46, 1.8], [-2.21, 3.57]], 2.41, 1.74, RED, BRASS);
+            plate(m, [[-2.99, -.23], [-1.8, -1.27], [-1.97, 2.99]], 2.74, .97, BONE, GILT);
+        });
+    }
     return g;
 }
 
@@ -46,14 +103,22 @@ export class Conductor extends SignalBoss {
     constructor(stage, def) {
         super(stage, def);
         this.halo = this.mesh(choir(), 'crown', this.root, stage.flatShiny);
-        this.arc = this.glowMesh(ring(new Geo(), -.84, 11.51, 11.1, .34, 16, GILT, .22),
-            'crown-filament', this.root, '#ff546e', 1.35);
+        const arc = ring(new Geo(), -.84, 12.35, 11.91, .34, 20, BONE, .26);
+        for (let i = 0; i < 20; i++) arc.at({ roll: i * TAU / 20 }, g => {
+            g.ico(0, 12.65, -.11, .26, BONE, { sy: 1.35 });
+            if (i % 5 === 0) g.ico(0, 16.56, -.62, .32, BONE, { sy: 3.84 });
+        });
+        this.arc = this.glowMesh(arc, 'crown-filament', this.root, '#ff5189', 1.4);
         this.towers = [];
         for (const [i, side] of [1, -1].entries()) {
             const tower = this.node('resonator', this.root);
             const pipes = this.mesh(resonator(side), 'pipes', tower, stage.flatShiny);
             const stripe = new Geo();
-            for (let j = 0; j < 3; j++) stripe.box(side * j * 2.25, 8.6 + j * 2.75, -.25, .48, 4.3 + j * 2, 1, GILT);
+            for (let j = 0; j < 3; j++) {
+                const low = 6 + j * 1.58, high = 8.02 + j * 3.44;
+                stripe.at({ x: side * (j * 2.26 - .72), z: .8 - j * .41, roll: -side * .06 * j }, m =>
+                    m.box(0, (high + low) / 2, 0, .54, high - low, .45, BONE));
+            }
             const filament = this.glowMesh(stripe, 'strings', tower, '#ff4978', 1.4);
             this.socket(i, tower, 0, 0, 4.35, 3.4);
             this.shield(tower, 4.6, Vector3.Zero(), this.hull);
@@ -68,9 +133,14 @@ export class Conductor extends SignalBoss {
         }
         this.orbit = this.node('orbit');
         const wheel = new Geo();
-        ring(wheel, 1.2, 9.9, 6.1, 3.4, 12, BASALT, .04);
-        ring(wheel, 3.1, 9.3, 7.35, .9, 12, RED, .16);
-        ring(wheel, 3.6, 8.6, 8.23, .3, 12, GILT, .16);
+        ring(wheel, 1.2, 10.1, 5.2, 3.4, 16, BASALT, .023);
+        ring(wheel, 3.1, 9.56, 6.28, .9, 16, SLATE, .19);
+        ring(wheel, 3.68, 9.17, 8.71, .4, 16, BRASS, .11);
+        ring(wheel, 3.71, 7.36, 6.61, .54, 16, RED, .12);
+        for (let i = 0; i < 16; i++) wheel.at({ roll: i * TAU / 16 }, m => {
+            plate(m, [[-.68, 7.22], [-.81, 9.2], [0, 10.62], [.81, 9.2], [.68, 7.22]], 4.21, 1.68, RED, BRASS);
+            m.ico(0, 8.62, 4.19, .45, BONE, { sy: 1.72, sz: .7 });
+        });
         this.mesh(wheel, 'inner-wheel', this.orbit, stage.flatShiny);
         for (const [i, side] of [1, -1].entries()) {
             this.socket(2 + i, this.orbit, 7.85 * side, 0, 4.8, 2.98);
@@ -87,14 +157,7 @@ export class Conductor extends SignalBoss {
         for (let i = 0; i < 4; i++) {
             const hinge = this.node('hinge');
             hinge.rotation.z = i * TAU / 4;
-            const g = new Geo();
-            g.box(0, -2.25, 0, .22, 4.35, 2, BASALT, { tx: 38, tz: 2, front: SLATE });
-            g.box(0, -1.95, 1.9, .25, 3.68, .68, RED, { tx: 24 });
-            g.box(0, .05, 2, 6.8, .65, .6, BRASS, { tx: .74 });
-            g.box(0, -2.98, 2.3, .12, 2.8, .5, BRASS, { tx: 20, front: GILT });
-            g.box(0, -1.15, 2.3, .62, .75, .5, GILT);
-            g.box(0, -1.85, -1.62, .6, 3.45, .55, BRASS, { tx: 4 });
-            this.leaves.push(this.mesh(g, 'petal', hinge, stage.flatShiny));
+            this.leaves.push(this.mesh(petal(i), 'petal', hinge, stage.flatShiny));
         }
         // Final five-beat cycle. There is a safe centre and a missing sector
         // in each wave. A late aimed note forces a move before the next cycle.
@@ -111,13 +174,14 @@ export class Conductor extends SignalBoss {
     }
 
     socketFrame(frame) {
-        frame.at({ pitch: Math.PI / 2 }, g => g.cylinder(0, -.38, 0, 1.09, .7, 8, BASALT, { top: SLATE }));
-        ring(frame, 0, 1.04, .76, .18, 8, BRASS, .14);
-        for (let j = 0; j < 4; j++) frame.at({ roll: j * TAU / 4 }, g => {
-            g.box(0, .93, .12, .44, .62, .2, RED, { tx: .05, front: GILT });
-            g.box(0, .39, .03, .07, .56, .12, RED, { tx: 5, front: '#cf526e' });
+        frame.at({ pitch: Math.PI / 2 }, g => g.cylinder(0, -.38, 0, 1.12, .7, 12, BASALT, { top: ONYX }));
+        ring(frame, 0, 1.04, .76, .18, 12, BRASS, .12);
+        for (let j = 0; j < 6; j++) frame.at({ roll: j * TAU / 6 }, g => {
+            plate(g, [[-.27, .92], [0, 1.24], [.27, .92], [0, .77]], .18, .24, BONE, BRASS, .33);
+            plate(g, [[-.23, .65], [.15, .66], [.25, .38], [.04, .13]], .046, .14, RED, BRASS);
         });
-        frame.ico(0, 0, .09, .26, BRASS, { sz: .5 });
+        ring(frame, .065, .29, .21, .1, 6, BRASS);
+        frame.ico(0, 0, .05, .18, SLATE, { sz: .5 });
     }
 
     pose(info) {
@@ -129,22 +193,33 @@ export class Conductor extends SignalBoss {
             1.4 * Math.sin(t * .54), 13 + .46 * Math.sin(t * 1.18) + 18 * enter - fall * 21,
             .05 * Math.sin(t * .61), .38 * fall, .5 * fall);
         this.halo.rotation.z = this.arc.rotation.z = -.16 * t + 2 * enter - fall * 4;
-        this.halo.scaling.setAll(1 + .025 * beat - .64 * fall);
+        this.halo.scaling.setAll(1 + .025 * beat - .64 * fall + .17 * open);
         this.arc.scaling.copyFrom(this.halo.scaling);
         this.orbit.rotation.z = .39 * t - enter * 3 + fall * 6;
         this.arc.setEnabled(downT < 0);
-        for (const [i, { tower, pipes, filament, side }] of this.towers.entries()) {
+        for (const { tower, side } of this.towers) {
             tower.position.set(side * (15.25 + 15 * enter + 4 * open), 3.5 * side * Math.sin(t * 1.06) - 13 * fall, -6 * open);
             tower.rotation.z = side * (-.13 + .09 * Math.sin(t * 1.06) - .65 * enter - fall);
-            pipes.position.y = .3 * beat;
-            filament.position.y = pipes.position.y;
-            filament.setEnabled(hp[i] > 0);
-        }
-        for (const leaf of this.leaves) {
-            leaf.position.set(0, 4.58 + open * 2.45, 8.3 - open * 2.1);
-            leaf.rotation.x = open * 2.14;
         }
         this.refreshSignals(info);
+        for (const [i, { pipes, filament, side }] of this.towers.entries()) {
+            const lift = this.parts[i].charge;
+            pipes.position.y = .35 * beat + .43 * lift;
+            pipes.rotation.z = side * (-.21 * open + .07 * lift);
+            filament.position.y = pipes.position.y + .44 * beat;
+            filament.rotation.z = pipes.rotation.z;
+            filament.setEnabled(hp[i] > 0);
+        }
+        // Telescope the mask before the wheel activates so its lamps stay
+        // readable throughout their orbit, even behind the long top crest.
+        const retract = phase === 0 ? 0 : phase === 1 ? ease(info.opening / .48) : 1;
+        for (const [i, leaf] of this.leaves.entries()) {
+            const fan = phase >= 2 ? ease((info.opening - (i % 2) * .17) / .81) : 0;
+            const fold = retract * (1 - fan);
+            leaf.scaling.set(1 - .34 * fold, 1 - .49 * fold, 1);
+            leaf.position.set(0, 4.63 * leaf.scaling.y + fan * 3.4 + beat * .11, 8.3 - fan * 2.44 + (i % 2) * .26);
+            leaf.rotation.x = fan * 2.39 - this.parts[4].charge * .28;
+        }
     }
 
     introShot(u) {

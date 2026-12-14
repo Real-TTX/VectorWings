@@ -2,9 +2,11 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Geo } from '../render/kit.js';
 import { ease } from './base.js';
-import { ring, SignalBoss, TAU } from './signal.js';
+import { SignalBoss } from './signal.js';
+import { plate, ring, TAU } from './carapace.js';
 
-const IRON = '#34445e', SHADOW = '#1a2339', SNOW = '#dfedff', RUST = '#b34324', GOLD = '#ffae32';
+const IRON = '#435471', SHADOW = '#141c32', SNOW = '#e9f4ff', RUST = '#bb381f', GOLD = '#ffb733';
+const ALLOY = '#8da6bf', EMBER = '#ff6935', SEAM = '#090f23';
 
 function hull() {
     const g = new Geo();
@@ -12,11 +14,14 @@ function hull() {
         { z: -13, w: 17, h: 12 }, { z: -7, w: 24, h: 14 },
         { z: 3, w: 18, h: 14 }, { z: 9, w: 10, h: 10 }
     ], 8, IRON, { colors: (i, face) => face === 1 ? SNOW : face >= 4 ? SHADOW : i === 1 ? RUST : IRON });
-    // Stepped bridge with a band of inset windows, mast and exhaust stacks.
-    g.box(0, 8, -4, 12, 9, 10, RUST, { tx: .66, tz: .8 });
-    g.box(0, 12, -3, 10, 4, 9, SHADOW, { tx: 1.25, tz: 1.18 });
-    g.box(0, 14.2, -3, 14, .9, 12, SNOW, { tx: .88 });
-    g.box(0, 17, -4, .45, 6, .5, IRON).box(0, 19, -4, 5, .45, .6, RUST);
+    // A broad overhanging ice-class bridge over a stepped deckhouse.
+    g.box(0, 8, -3, 14, 9, 11, RUST, { tx: .86, tz: .94 });
+    g.box(0, 11.6, -2, 15, 1, 11.6, IRON, { tx: 1.09, top: SNOW });
+    g.box(0, 13.3, -2, 15.6, 2.8, 11, SEAM, { tx: 1.05, tz: 1.11 });
+    g.box(0, 14.7, -2, 17.4, .58, 12.9, SHADOW);
+    g.box(0, 15.4, -2, 17.8, 1, 13.3, SNOW, { tx: .9, tz: .86 });
+    g.box(0, 16.3, -3, 8.6, 1.75, 7, IRON, { tx: .76, tz: .66, front: RUST, top: SNOW });
+    g.box(0, 17.7, -3, 1.1, 2, 1, IRON, { tx: .68 });
     g.loft([
         { z: -13, w: 26, h: 11, y: -6 }, { z: 2, w: 24, h: 10, y: -6 },
         { z: 11, w: 10, h: 8, y: -6 }, { z: 14, w: 1.8, h: 4, y: -6 }
@@ -25,30 +30,77 @@ function hull() {
         m.box(12.6, -6.2, -.8, 5.2, 9.6, 15, RUST, { tx: 1.46, tz: 1.2, front: IRON });
         m.box(12.6, -5.3, 7.6, 5.6, 2.5, 1, SHADOW, { tx: 1.2 });
         for (let j = -1; j <= 1; j++) m.box(12.6, -5.3 + .58 * j, 8.15, 5.2, .22, .45, '#a3b8c2');
-        m.box(4.9, 10.5, 1.4, .55, 2.9, 2.5, RUST, { tx: 1.4, shiftX: .8 });
-        m.box(6.6, 4, 1, 3.4, 6, 10, SNOW, { tx: .55, shiftX: -.75 });
-        m.box(10.6, .3, -3, 8.5, 6, 15, SHADOW, { tx: .84, tz: .8 });
-        m.box(12, 3.5, -4, 6, 2.5, 12, RUST, { top: GOLD, tx: .8 });
-        m.cylinder(8.7, 8, -9, 1.55, 9, 8, IRON);
-        m.cylinder(8.7, 11, -9, 1.7, .8, 8, GOLD);
-        m.cylinder(8.7, 13, -9, 1.8, 1.4, 8, SNOW, { top: SHADOW });
-        for (let i = 0; i < 4; i++) m.box(8.2, 1 + i * .92, 4, 1, .34, 3.4, SHADOW);
-        m.at({ x: 14.6, y: 1, z: 0, roll: -.42 }, s => {
-            s.box(0, 2, 0, 1.8, 8.3, 6.4, IRON, { tx: .6 });
-            s.box(0, 6.5, 0, 1.6, 2.8, 5, GOLD, { tx: .5, tz: .48 });
+        m.box(6.4, 16.9, -4, .32, 3.6, .32, SHADOW);
+        m.box(6.4, 17.3, -4, 1.8, .26, .3, SNOW);
+        // Paired insulated exhaust stacks with split heat shields.
+        m.at({ x: 10.7, y: 10.6, z: -6, roll: -.16 }, s => {
+            s.cylinder(0, 0, 0, 2, 11.6, 8, SHADOW, { radiusTop: 1.65, top: SEAM });
+            s.cylinder(0, .6, 0, 2.1, 7, 8, RUST);
+            s.cylinder(0, 3.4, 0, 2.13, 1.4, 8, SNOW);
+            s.cylinder(0, 4.86, 0, 1.88, .44, 8, ALLOY);
+            for (let i = 0; i < 4; i++) s.box(0, 2.1 - i * .69, 1.96, 1.6, .35, .29, SHADOW);
         });
+        // The visible drum housings remain bolted to the hull when a cutter is lost.
+        m.box(12, 1, -2, 11, 12, 14, SHADOW, { tx: .87, tz: .81 });
+        m.at({ x: 12.6, y: -.6, z: 6.1 }, s => {
+            ring(s, -.54, 7.7, 5.7, 5.8, 16, RUST);
+            ring(s, .69, 5.62, 3.28, 2.14, 16, SHADOW);
+            ring(s, 1.84, 5, 4.79, .22, 16, ALLOY);
+        });
+        m.box(12.4, 7, -2, 11.2, 5, 15, RUST, { tx: .73, tz: .72, top: SNOW });
+        plate(m, [[6, 4], [8, 10.7], [15, 10.7], [18.6, 7], [18, 3]], 6.2, 4, RUST, EMBER);
+        plate(m, [[8.1, 8.7], [9, 10.8], [15.2, 10.8], [17.6, 8.4]], 6.4, 1.8, SNOW, SNOW);
+        plate(m, [[8, 6.7], [8.6, 8.4], [14.5, 8.4], [15, 6.7]], 6.5, .8, SEAM, IRON);
+        for (let j = 0; j < 5; j++) m.box(9.2 + j * 1.15, 7.55, 6.6, .42, 1.27, .32, ALLOY, { shiftX: .37 });
+        // Ice-plough cheeks and dark recessed seams around the central shield.
+        plate(m, [[3, 5], [4.1, 11.2], [6.9, 12], [8, 4], [6, 2]], 6.18, 4, SNOW, ALLOY);
+        plate(m, [[3.5, -5], [4.8, 6.5], [6.8, 6], [8.4, -5]], 9.2, 4, IRON, ALLOY);
+        m.at({ x: 5.7, z: 9.49 }, s => {
+            s.box(0, 0, 0, 1.6, 8, 1.4, SHADOW);
+            s.cylinder(0, 0, .7, .36, 7.8, 6, ALLOY);
+            for (const y of [-3.6, 3.6]) s.cylinder(0, y, .7, .55, 1.1, 6, RUST, { top: EMBER });
+        });
+        plate(m, [[0, -9.1], [0, -4.5], [6, -4.7], [5.5, -6.5]], 13.1, 3, RUST, EMBER);
+        m.box(.54, -6.6, 13.5, 1, 4.6, 2.2, IRON, { tx: 1.6, shiftX: .3, top: SNOW });
     });
     return g;
 }
 
-function cutter() {
+function scanner() {
     const g = new Geo();
-    ring(g, -1.6, 6.3, 3.3, 4, 12, IRON);
-    ring(g, .45, 5.85, 3.8, .45, 12, RUST);
-    ring(g, .72, 4.65, 4.3, .18, 12, GOLD);
+    g.box(0, 0, 0, 7.4, 1.18, 1.3, RUST, { tx: .92, top: SNOW, front: SHADOW });
+    for (let i = -3; i <= 3; i++) g.box(i, 0, .72, .62, .86, .16, ALLOY);
+    return g;
+}
+
+function cutter(side) {
+    const g = new Geo({ vary: .035 });
+    ring(g, -1.6, 6.38, 3.3, 4, 12, SHADOW);
+    ring(g, .48, 5.93, 3.8, .55, 12, RUST);
+    ring(g, .86, 4.75, 4.39, .32, 12, ALLOY);
     for (let i = 0; i < 12; i++) g.at({ roll: i * TAU / 12 }, m => {
-        m.box(0, 6.2, -1, 2.6, 2.3, 3.4, '#a8bdce', { tx: .19, shiftX: 1.4, shiftZ: .85, front: SNOW });
-        m.box(0, 5.26, .79, .58, .58, .32, SHADOW);
+        // Opposite-handed sweeping teeth with a pale cutting edge.
+        m.at({ sx: side }, s => {
+            plate(s, [[-1.6, 5.6], [-.84, 7.4], [1.73, 8.1], [1.23, 6.27], [.15, 5.63]], 1.39, 3.76, ALLOY, SNOW);
+            plate(s, [[-.68, 7.21], [1.73, 8.1], [1.23, 6.48]], 1.58, .78, SNOW, SNOW);
+        });
+        m.box(0, 5.14, .92, 1.7, 1.07, .48, i % 3 === 0 ? GOLD : IRON, { tx: .73 });
+        m.at({ pitch: Math.PI / 2 }, s => s.cylinder(0, 1.21, -5.14, .34, .27, 6, SHADOW, { top: i % 3 ? SNOW : SHADOW }));
+    });
+    return g;
+}
+
+function lock(side) {
+    const g = new Geo();
+    g.at({ sx: side }, m => {
+        plate(m, [[-2.25, -4.5], [-2.25, 4.5], [1.62, 4.5], [2.4, 2.8], [2.4, -2.8], [1.55, -4.5]], .98, 1.95, IRON, ALLOY);
+        plate(m, [[-2.18, -3.72], [-2.18, 3.92], [1.17, 3.92], [1.6, 2.8], [1.6, -3.7]], 1.24, .69, SEAM, SHADOW);
+        for (const y of [-2.6, -.63, 1.34]) {
+            m.box(-.38, y, 1.47, 3.42, 1.35, .76, IRON, { shiftZ: -.39, top: ALLOY });
+            m.at({ x: -.42, y: y + .24, z: 1.94, roll: .33 }, s =>
+                s.box(0, 0, 0, 3.36, .51, .28, GOLD, { top: '#ffdd83' }));
+        }
+        for (const y of [-3.73, 3.73]) m.box(-.45, y, 1.25, 3.75, .73, .62, RUST, { top: EMBER });
     });
     return g;
 }
@@ -58,9 +110,16 @@ export class Icebreaker extends SignalBoss {
         super(stage, def);
         this.mesh(hull(), 'breaker', this.root, stage.flatShiny);
         const lights = new Geo();
-        for (let i = -3; i <= 3; i++) lights.box(i * 1.55, 12.5, 2, 1.27, 1.4, .4, SNOW);
-        lights.box(0, 20, -4, .8, .8, .8, SNOW);
+        for (let i = -4; i <= 4; i++) lights.box(i * 1.68, 13.37, 3.99, 1.39, 1.16, .43, SNOW,
+            { shiftX: i * .08, shiftZ: .27 });
+        lights.mirror(g => {
+            g.box(6.4, 18.8, -4, .48, .54, .48, SNOW);
+            g.box(5.43, 9, 6.24, 1.1, 1.38, .44, SNOW);
+            g.box(5.69, 7.67, 6.24, .78, .45, .44, SNOW);
+        });
         this.glowMesh(lights, 'bridge-lights', this.root, '#70ebff', 1.2);
+        this.radar = this.mesh(scanner(), 'radar', this.root, stage.flatShiny);
+        this.radar.position.set(0, 18.7, -3);
         this.shield(this.root, 7.3, new Vector3(0, 1, 1), this.hull);
         this.shield(this.root, 5, new Vector3(0, 10, -3), this.hull);
         this.saws = [];
@@ -76,15 +135,11 @@ export class Icebreaker extends SignalBoss {
         this.wake = this.mesh(foam, 'bow-wave', this.root);
         for (const [i, side] of [1, -1].entries()) {
             const hub = this.node('drum', this.root, new Vector3(side * 12.6, -.6, 9));
-            const saw = this.mesh(cutter(), 'teeth', hub, stage.flatShiny);
+            const saw = this.mesh(cutter(side), 'teeth', hub, stage.flatShiny);
             this.saws.push(saw);
             this.socket(i, hub, 0, 0, 1, 3.7);
             this.shield(hub, 6.3, Vector3.Zero(), this.hull);
-            const g = new Geo();
-            g.box(0, 0, 0, 4.5, 8.8, 1.3, IRON, { top: SNOW });
-            for (let j = -1; j <= 1; j++) g.at({ y: j * 2.1, roll: side * .38 }, m =>
-                m.box(0, 0, .7, 4.3, .84, .19, GOLD));
-            this.doors.push(this.mesh(g, 'furnace-door', this.root, stage.flatShiny));
+            this.doors.push(this.mesh(lock(side), 'furnace-door', this.root, stage.flatShiny));
 
             // Alternating horizontal sweeps: climb above the drum tracks.
             this.volley(i, 3.6, 1 + i * 1.8, (origin, k, emit) => {
@@ -113,11 +168,12 @@ export class Icebreaker extends SignalBoss {
 
     socketFrame(frame) {
         frame.at({ pitch: Math.PI / 2 }, g => g.cylinder(0, -.38, 0, 1.13, .7, 12, IRON, { top: SHADOW }));
-        ring(frame, .015, 1, .76, .1, 12, '#728397');
-        ring(frame, .08, .96, .84, .035, 6, GOLD, .5);
+        ring(frame, .015, 1.04, .76, .1, 12, ALLOY);
+        ring(frame, .08, .98, .83, .085, 6, GOLD, .46);
         for (let i = 0; i < 8; i++) frame.at({ roll: i * TAU / 8 }, g =>
-            g.box(0, .45, .012, .12, .55, .07, '#657285', { tx: 3, shiftX: .12 }));
-        frame.ico(0, 0, 0, .27, '#384358', { sz: .64 });
+            g.box(0, .44, .012, .09, .55, .095, IRON, { tx: 3.5, shiftX: .19, top: ALLOY }));
+        ring(frame, .065, .31, .19, .12, 8, ALLOY);
+        frame.ico(0, 0, .05, .2, SEAM, { sz: .64 });
     }
 
     pose(info) {
@@ -128,16 +184,18 @@ export class Icebreaker extends SignalBoss {
         this.placeOnRail(rail, sRail, d, 3.3 * Math.sin(t * .53),
             8.4 + .55 * Math.sin(t * 1.6) - 14 * (1 - ease(u / .42)) - 17 * sink,
             .04 * Math.sin(t * .77), -.25 * sink, .025 * Math.sin(t * 1.9) + .62 * sink);
-        const open = phase >= 2 ? ease(phaseT / .7) : 0;
+        const open = phase >= 2 ? ease(info.opening / .7) : 0;
+        this.radar.rotation.y = t * 1.68 - sink * 3;
         this.wake.position.y = -this.rail.y + Math.sin(7 * t) * .17;
         this.wake.scaling.x = 1 + .095 * Math.sin(5.2 * t);
         this.wake.scaling.z = 1 + .035 * Math.cos(7.5 * t);
         this.wake.setEnabled(downT < .2 && u > .16);
         for (const [i, side] of [1, -1].entries()) {
             const saw = this.saws[i];
-            saw.rotation.z = side * t * 1.55;
+            saw.rotation.z = side * (t * 1.55 + .17 * Math.sin(t * 3.2));
             saw.setEnabled(hp[i] > 0);
-            this.doors[i].position.set(side * (2.31 + 4.7 * open), -.2, 11 - 3 * open);
+            this.doors[i].position.set(side * (2.31 + 4.6 * open), -.2, 11 + 1.26 * Math.sin(open * Math.PI) - 3 * open);
+            this.doors[i].rotation.y = side * open * .46;
         }
         this.refreshSignals(info);
     }

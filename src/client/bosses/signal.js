@@ -1,28 +1,9 @@
 // The three relay guardians share a visual language. A dark socket resists fire,
 // an amber lens takes damage, and a white-hot expanding lens is about to fire.
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { Geo, shade } from '../render/kit.js';
+import { Geo } from '../render/kit.js';
 import { BossBase, ease, every } from './base.js';
-
-export const TAU = Math.PI * 2;
-
-/** Segmented annulus in the XY plane. The breaks reveal the gears behind it. */
-export function ring(g, z, outer, inner, depth, count, color, gap = .035) {
-    const side = shade(color, .6), bevel = shade(color, 1.28);
-    for (let i = 0; i < count; i++) {
-        const a = TAU * (i + gap / 2) / count, b = TAU * (i + 1 - gap / 2) / count;
-        const p = (t, r, h) => [Math.cos(t) * r, Math.sin(t) * r, z + depth * h];
-        const center = p((a + b) / 2, (inner + outer) * .5 * Math.cos((b - a) / 2), 0);
-        const front = [p(a, outer, .5), p(b, outer, .5), p(b, inner, .5), p(a, inner, .5)];
-        const back = [p(a, outer, -.5), p(b, outer, -.5), p(b, inner, -.5), p(a, inner, -.5)];
-        g.quad(...front, color, center).quad(...back, side, center);
-        for (let j = 0; j < 4; j++) {
-            const k = (j + 1) % 4;
-            g.quad(front[j], front[k], back[k], back[j], j === 0 ? bevel : side, center);
-        }
-    }
-    return g;
-}
+import { ring, TAU } from './carapace.js';
 
 export class SignalBoss extends BossBase {
     constructor(stage, def) {
@@ -36,11 +17,19 @@ export class SignalBoss extends BossBase {
         const part = this.part(index, node, radius);
         const frame = new Geo().at({ s: radius }, g => this.socketFrame(g));
         part.rim = this.mesh(frame, 'socket-rim', node, this.stage.flatShiny);
-        const lens = new Geo({ vary: 0 });
-        lens.ico(0, 0, 0, radius * .71, '#fc3709', { sz: .62, detail: 1 });
-        lens.ico(0, 0, radius * .31, radius * .39, '#fff3a9', { sz: .55 });
-        ring(lens, .35, radius * .81, radius * .72, .14, 8, '#ffb929', .26);
-        part.lens = this.glowMesh(lens, 'signal', node, '#ffae65', 1.1);
+        const lens = new Geo({ vary: .05 }).at({ s: radius }, g => {
+            // Concentric glass facets and a small white focus instead of an
+            // equally bright disk. Dark gaps remain visible through bloom.
+            g.loft([
+                { z: -.14, w: 1, h: 1 }, { z: .12, w: 1.4, h: 1.4 },
+                { z: .31, w: 1.1, h: 1.1 }, { z: .44, w: .65, h: .65 },
+                { z: .49, w: .39, h: .39 }
+            ], 12, '#fff9cb', { colors: (k, i) => ['#8c0f1b', '#e21c12', i % 3 ? '#ff4a0b' : '#ff8521', '#ffbc3e'][k] });
+            ring(g, .21, .86, .77, .05, 12, '#ffb336', .32);
+            for (let i = 0; i < 6; i++) g.at({ roll: TAU * i / 6 }, m =>
+                m.tri([-.058, .2, .5], [.058, .2, .5], [0, .52, .35], '#ffef96', [0, 0, 0]));
+        });
+        part.lens = this.glowMesh(lens, 'signal', node, '#ffe6ad', 1.22);
         part.idleLens = part.lens.material;
         return part;
     }
@@ -60,7 +49,8 @@ export class SignalBoss extends BossBase {
             part.charge = Math.max(part.charge, ease(1 - timeLeft / .8));
         }
         for (const p of this.parts) {
-            p.rim.rotation.z = p.alive ? -fightT * .64 : 0;
+            p.rim.rotation.z = p.alive ? (p.index % 2 ? 1 : -1) * (fightT * .42 + p.charge * .28) : 0;
+            p.rim.position.z = p.alive ? p.charge * .23 - p.hit * 2 : -.61;
             p.lens.setEnabled(p.active && downT < 0);
             if (!p.active) continue;
             const pulse = .88 + .04 * Math.sin(fightT * 5) + .39 * p.charge;
@@ -85,7 +75,6 @@ export class SignalBoss extends BossBase {
     tick(dt, info, fx) {
         if (info.downT >= 0) return;
         for (const p of this.parts) {
-            p.hit = Math.max(0, p.hit - dt);
             if (p.wasAlive && !p.alive) {
                 fx.burst(p.pos, 22, '#ff9e43', 26);
                 fx.shockwave(p.pos, 9, '#ffc868', .4);
