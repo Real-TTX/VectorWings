@@ -1,6 +1,7 @@
 // Mission 1 · Flusshafen: a turquoise river in a red sandstone canyon, green plateaus, stone arches and the harbour at the end.
 import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip, tree } from './common.js';
 import { fbm, mix, noise2 } from '../render/kit.js';
+import { foundations } from './environment.js';
 import { Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 
 const STRATA = ['#583947', '#804545', '#a65344', '#c8684c', '#d47b58', '#e4a06a'];
@@ -180,13 +181,7 @@ export function createRiver(stage, { rail, level }) {
                     boulder(geo, p[0], p[1], p[2], 1.6 + random() * 2, '#a46a4e');
                 }
             }
-            for (const ground of level.grounds) {
-                if (ground.s < s0 || ground.s >= s1) continue;
-                const p = railPoint(rail, ground.s, ground.x, -4);
-                geo.at({ x: p[0], y: 0, z: p[2] }, g => {
-                    g.cylinder(0, -2.6, 0, 3.6, 6, 7, '#b9653f', { radiusTop: 3.0, top: '#7cab4f' });
-                });
-            }
+            foundations(geo, rail, level, s0, s1, '#854338', '#7586a2', '#ffb431');
             for (const arch of arches) if (arch.s >= s0 && arch.s < s1) buildArch(geo, rail, arch);
             if (harbour && s1 > harbour.s && s0 < harbour.s + 900) buildHarbour(geo, rail, Math.max(s0, harbour.s), Math.min(s1, harbour.s + 900), random, width);
             return [finish(geo, 'river' + k, stage)];

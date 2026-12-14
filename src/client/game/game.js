@@ -7,7 +7,8 @@ import { Level, LEVELS, PICKUP_BASE, DROP_BASE, DRONE_BASE, KINDS, hash } from '
 import { THEMES } from '../worlds/themes.js';
 import { createWorld } from '../worlds/index.js';
 import { createBoss } from '../bosses/index.js';
-import { EnemyViews, PickupViews, ShipView, bombMesh } from '../render/actors.js';
+import { PickupViews, ShipView, bombMesh } from '../render/actors.js';
+import { EnemyViews } from '../render/enemy-views.js';
 import { TEAM } from '../render/models.js';
 import { PilotSim, FLAG } from './pilot.js';
 import { Cockpit } from '../render/cockpit.js';
@@ -53,6 +54,8 @@ export class Game {
         this.boss = this.def ? createBoss(key, this.stage, this.def) : null;
         if (['river', 'city', 'tempest', 'caldera'].includes(key)) this.convoy = new Convoy(this.stage, this.rail, key);
         this.enemyViews = new EnemyViews(this.stage);
+        // Bake the folds before takeoff so a new wave never stalls a flying frame.
+        if (this.level) for (const kind of new Set(this.level.enemies.map(e => e.kind))) this.enemyViews.template(kind);
         this.cockpit = new Cockpit(this.stage, slot);
         this.pickupViews = new PickupViews(this.stage);
         this.pilots = new Map();
@@ -274,7 +277,7 @@ export class Game {
         const input = this.input.sample(dt);
         if (input.camera) this.toggleCamera();
         if (input.pause) this.app.pause?.(true);
-        this.updateEnemies(t, sRail);
+        this.updateEnemies(t, sRail, dt);
         this.updatePilots(dt, t, sRail, input);
         if (this.boss) this.updateBoss(t, sRail, dt);
         this.updateMissiles(dt, t, sRail);
@@ -628,7 +631,7 @@ export class Game {
         return local === undefined ? room : Math.min(room, local);
     }
 
-    updateEnemies(t, sRail) {
+    updateEnemies(t, sRail, dt) {
         const list = [];
         const visible = new Set();
         if (this.level && this.phase !== 'bossIntro' && this.phase !== 'boss' && this.phase !== 'outro') {
@@ -638,21 +641,13 @@ export class Game {
                 if (!pose) continue;
                 list.push({ id: e.id, e, d: pose.d, x: pose.x, y: pose.y, pose });
                 visible.add(e.id);
-                const view = this.enemyViews.show(e.id, e.kind);
-                this.rail.toWorld(pose.s, pose.x, pose.y, view.root.position);
-                const heading = this.rail.heading(pose.s);
-                view.root.rotationQuaternion.copyFrom(QuaternionYPR(heading + pose.yaw, pose.pitch, pose.roll));
-                if (view.head) {
-                    const target = this.pilots.get(this.slot)?.cur;
-                    if (target) {
-                        const dx = target[0] - pose.x, dd = target[2] - pose.d;
-                        view.head.rotationQuaternion.copyFrom(QuaternionYPR(Math.atan2(dx, dd) - pose.yaw + Math.PI, 0, 0));
-                    }
+                let focus = this.slot;
+                if (e.site) {
+                    // Track the intended pilot through wind-up and recoil, including in co-op.
+                    const time = e.fireTimes.find(time => time >= t - .24 && time < t + 1.2);
+                    if (time !== undefined) focus = this.enemyTarget(e, time) ?? focus;
                 }
-                if (view.flash > 0) {
-                    view.flash -= .016;
-                    view.root.scaling.setAll(1 + view.flash * .6);
-                } else view.root.scaling.setAll(1);
+                this.enemyViews.place(e, pose, this.rail, t, dt, this.pilots.get(focus)?.cur, this.hp(e));
                 // Fire
                 for (const time of e.fireTimes) {
                     if (time > this.tPrev && time <= t && pose.d > 14 && pose.d < 170 && this.phase === 'stage') this.enemyFire(e, pose, time);
@@ -675,9 +670,12 @@ export class Game {
         return { d: p.cur[2], x: p.cur[0], y: p.cur[1] };
     }
 
+    enemyTarget(e, time) {
+        return this.targetSlot(e.id + Math.round(time * 10));
+    }
+
     enemyFire(e, pose, time) {
-        const k = e.id + Math.round(time * 10);
-        const target = this.targetSlot(k);
+        const target = this.enemyTarget(e, time);
         if (target === null) return;
         const aim = this.targetPos(target);
         const origin = { d: pose.d - 1.5, x: pose.x, y: pose.y + e.centerY };
@@ -1387,8 +1385,7 @@ export class Game {
         this.convoy?.dispose();
         this.cockpit.dispose();
         for (const p of this.pilots.values()) p.view.dispose();
-        this.enemyViews.hideAll();
-        for (const t of this.enemyViews.templates.values()) { t.body.dispose(); t.glow?.dispose(); t.head?.dispose(); }
+        this.enemyViews.dispose();
         this.pickupViews.hideAll();
         for (const t of this.pickupViews.templates.values()) { t.body?.dispose(); t.glow.dispose(); }
         for (const b of this.bombs) b.mesh.dispose();

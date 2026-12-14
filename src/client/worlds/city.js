@@ -4,6 +4,7 @@
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip } from './common.js';
 import { mix, rng } from '../render/kit.js';
+import { foundations } from './environment.js';
 import { THEMES } from './themes.js';
 
 // The skyline below replaces the theme's hills; a little more haze makes the far blocks melt into the evening sky.
@@ -31,7 +32,7 @@ export function gateInner(prop, x) {
  * One building block in rail-aligned local space (x across, z along the rail, y up), facing the lane on `side`.
  * Windows on the lane facade: dark ones in `geo`, lit ones in `glow`.
  */
-function building(geo, glow, rail, s, x, side, width, depth, height, random, { ruined = false, back = false } = {}) {
+function building(geo, glow, rail, s, x, side, width, depth, height, random, { ruined = false, back = false, pad = false } = {}) {
     const p = railPoint(rail, s, x, 0);
     const heading = rail.heading(s);
     const palette = back ? DARK : pick([STONE, BRICK, PLASTER], random);
@@ -54,7 +55,7 @@ function building(geo, glow, rail, s, x, side, width, depth, height, random, { r
                 const ox = (random() - .5) * (width - w), oz = (random() - .5) * (depth - dz);
                 g.box(ox, height + h / 2, oz, w, h, dz, wall, { top: shade(wall, .75), tx: .7 + random() * .3 });
             }
-        } else if (!back) {
+        } else if (!back && !pad) {
             if (random() < .5) g.box((random() - .5) * width * .4, height + 1.6, (random() - .5) * depth * .4, 2, 3.2, 2, shade(roof, .9));
             if (random() < .35) g.box(0, height + 2.2, 0, width * .6, 3.6, depth * .8, roof, { tx: .1 });
         }
@@ -247,10 +248,9 @@ export function createCity(stage, { rail, level }) {
             for (const g of roofs) {
                 if (g.s < s0 || g.s >= s1) continue;
                 const side = Math.sign(g.x) || 1;
-                building(geo, glow, rail, g.s, g.x + side * .5, side, 7, 9, g.y, random);
-                const q = railPoint(rail, g.s, g.x, g.y);
-                geo.at({ x: q[0], y: q[1], z: q[2], yaw: rail.heading(g.s) }, b => b.box(0, .2, 0, 6, .4, 7, '#3a2f36'));
+                building(geo, glow, rail, g.s, g.x, side, 7.6, 9, g.y - 1.35, random, { pad: true });
             }
+            foundations(geo, rail, level, s0, s1, '#54404a', '#8e7c86', '#ffd06b');
             for (const t of towers) if (t.s >= s0 && t.s < s1) clockTower(geo, glow, rail, t);
             for (const gate of gates) if (gate.s >= s0 && gate.s < s1) gateway(geo, glow, rail, gate);
             return [finish(geo, 'city' + k, stage), finish(glow, 'city-lights' + k, stage, stage.unlit)];

@@ -3,6 +3,9 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Geo, mix, shade } from './kit.js';
+import { drone, fighter } from './interceptors.js';
+import { bomber, carrier, mine } from './heavies.js';
+import { tank, turret, walker } from './sentinels.js';
 
 export const TEAM = ['#ff8a3d', '#3fb8ff', '#8fdc4a', '#ff5fa2'];
 export const TEAM_NAMES = ['Orange', 'Blau', 'Grün', 'Rosa'];
@@ -210,101 +213,17 @@ export function buildShip(stage, design, slot, name = 'ship') {
     return { root, body, glow: glowMesh, engines, muzzles, wingtips, accent, nozzleRadius };
 }
 
-/** Enemy and prop models. Each returns a Geo set { body, glow?, parts? } that the pools turn into meshes. */
-const RED = '#c2283a', RED_DARK = '#7d1626', BLACK = '#23222b', STEEL = '#5d6472', STEEL_LIGHT = '#8b93a3', GOLD = '#e8b43c';
+/** Single-use geometry recipes, combined into instanced meshes by EnemyViews. */
+const RED = '#c2283a', STEEL = '#5d6472';
 
 export const ENEMY_MODELS = {
-    fighter(variant = 0) {
-        const body = variant === 1 ? RED : STEEL;
-        const trim = variant === 1 ? GOLD : RED;
-        const g = new Geo({ vary: .05, seed: 3 });
-        const e = new Geo({ vary: 0 });
-        g.loft([{ z: 1.4, w: 0, h: 0 }, { z: .7, w: .5, h: .38 }, { z: -.4, w: .8, h: .55, y: .05 }, { z: -1.2, w: .6, h: .4 }], 5, body,
-            { colors: (r, f) => f === 3 || f === 2 ? BLACK : body });
-        g.mirror(m => {
-            m.at({ x: .45, z: .6 }, p => p.loft([{ z: 1.3, w: 0, h: 0 }, { z: .5, w: .22, h: .22 }, { z: -.6, w: .3, h: .3 }], 4, trim));
-            m.plate([[.3, .2], [2.0, -1.05], [1.95, -1.35], [.4, -1.0]], .1, BLACK, { y: -.05, edge: trim });
-            m.plate([[1.4, -.7], [2.0, -1.05], [1.95, -1.3], [1.4, -.95]], .02, trim, { y: .01 });
-            m.at({ x: 1.0, y: .1, z: -.9, roll: Math.PI / 2 + .5 }, f => f.plate([[0, .2], [.5, -.3], [.5, -.45], [0, -.4]], .06, trim));
-        });
-        g.loft([{ z: .5, w: 0, h: 0, y: .25 }, { z: .1, w: .3, h: .26, y: .3 }, { z: -.4, w: 0, h: 0, y: .25 }], 5, '#ff4a4a');
-        e.at({ z: -1.25, pitch: Math.PI / 2 }, c => c.cylinder(0, 0, 0, .22, .06, 6, '#ff7a3a'));
-        return { body: g, glow: e, radius: 1.7 };
-    },
-    bomber() {
-        const g = new Geo({ vary: .05, seed: 4 });
-        const e = new Geo({ vary: 0 });
-        g.box(0, 0, 0, 2.2, .9, 4.2, STEEL, { tx: .7, tz: .85, top: STEEL_LIGHT, bottom: BLACK });
-        g.loft([{ z: 2.6, w: 0, h: 0, y: .1 }, { z: 2.0, w: 1.2, h: .7, y: .1 }, { z: 1.4, w: 1.6, h: .8, y: .1 }], 6, RED_DARK);
-        g.mirror(m => {
-            m.plate([[1.0, 1.0], [4.0, -.8], [3.9, -1.5], [1.0, -1.6]], .2, BLACK, { edge: RED });
-            m.at({ x: 2.4, y: -.4, z: -.5 }, p => p.loft([{ z: 1.3, w: .2, h: .2 }, { z: .8, w: .7, h: .7 }, { z: -1.4, w: .8, h: .8 }, { z: -1.8, w: .6, h: .6 }], 8, STEEL,
-                { colors: (r, f) => r === 1 ? RED : STEEL }));
-        });
-        g.box(0, .55, -.6, .4, .5, 1.6, RED, { tz: .5 });
-        for (const side of [-1, 1]) e.at({ x: 2.4 * side, y: -.4, z: -2.35, pitch: Math.PI / 2 }, c => c.cylinder(0, 0, 0, .3, .06, 8, '#ff7a3a'));
-        e.at({ y: .15, z: 2.3 }, c => c.ico(0, 0, 0, .22, '#ff3b3b'));
-        return { body: g, glow: e, radius: 3.4 };
-    },
-    turret() {
-        const base = new Geo({ vary: .05, seed: 5 });
-        base.cylinder(0, .5, 0, 1.7, 1.0, 8, STEEL, { radiusTop: 1.4, top: STEEL_LIGHT });
-        base.cylinder(0, 1.15, 0, 1.0, .3, 8, BLACK);
-        const head = new Geo({ vary: .05, seed: 6 });
-        head.box(0, 0, 0, 1.6, 1.0, 1.7, RED_DARK, { tx: .8, tz: .8, top: RED });
-        head.mirror(m => m.at({ x: .4, y: 0, z: .8, pitch: Math.PI / 2 }, b => b.cylinder(0, .8, 0, .16, 1.6, 6, BLACK)));
-        const e = new Geo({ vary: 0 });
-        e.box(0, .2, .86, .5, .2, .05, '#ff3b3b');
-        return { body: base, head, glow: e, headY: 1.75, radius: 2.0 };
-    },
-    tank() {
-        const hull = new Geo({ vary: .05, seed: 7 });
-        hull.box(0, .55, 0, 2.4, .8, 3.6, STEEL, { tx: .85, tz: .85, top: STEEL_LIGHT });
-        hull.mirror(m => m.box(1.3, .4, 0, .5, .8, 3.8, BLACK));
-        const head = new Geo({ vary: .05, seed: 8 });
-        head.box(0, 0, 0, 1.4, .6, 1.6, RED_DARK, { tx: .75, tz: .75, top: RED });
-        head.at({ y: .05, z: .8, pitch: Math.PI / 2 }, b => b.cylinder(0, .9, 0, .14, 1.8, 6, BLACK));
-        const e = new Geo({ vary: 0 });
-        e.box(0, .1, .82, .4, .15, .05, '#ff3b3b');
-        return { body: hull, head, glow: e, headY: 1.25, radius: 2.2 };
-    },
-    walker() {
-        const g = new Geo({ vary: .05, seed: 9 });
-        g.box(0, 3.4, 0, 1.8, 1.2, 2.0, RED_DARK, { tx: .8, top: RED });
-        g.mirror(m => {
-            m.box(.7, 2.0, 0, .35, 2.4, .35, STEEL);
-            m.box(.7, .4, .3, .7, .4, 1.4, BLACK);
-            m.at({ x: 1.1, y: 3.5, z: .5, pitch: Math.PI / 2 }, b => b.cylinder(0, .6, 0, .14, 1.2, 6, BLACK));
-        });
-        const e = new Geo({ vary: 0 });
-        e.box(0, 3.5, 1.02, .9, .18, .05, '#ff3b3b');
-        return { body: g, glow: e, radius: 2.2 };
-    },
-    mine() {
-        const g = new Geo({ vary: .05, seed: 10 });
-        g.ico(0, 0, 0, .9, BLACK, { detail: 0 });
-        for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]])
-            g.at({ x: d[0] * .9, y: d[1] * .9, z: d[2] * .9, yaw: Math.atan2(d[0], d[2]), pitch: d[1] ? -Math.sign(d[1]) * Math.PI / 2 : 0 },
-                s => s.at({ pitch: Math.PI / 2 }, c => c.cone(0, .3, 0, .22, .6, 4, STEEL_LIGHT)));
-        const e = new Geo({ vary: 0 });
-        e.ico(0, 0, 0, .55, '#ff3030');
-        return { body: g, glow: e, radius: 1.4 };
-    },
+    fighter, ace: () => fighter(1), drone, bomber, carrier, mine,
+    turret, tank, walker,
     rock(variant = 0) {
         const g = new Geo({ vary: .1, seed: 12 + variant });
         const color = ['#8a7f76', '#6f6a70', '#9b6b4f'][variant % 3];
         g.ico(0, 0, 0, 2.2, color, { detail: 1, jitter: .22, colorOf: y => y > .6 ? shade(color, 1.15) : y < -.6 ? shade(color, .75) : color });
         return { body: g, radius: 2.2 };
-    },
-    carrier() {
-        const g = new Geo({ vary: .05, seed: 14 });
-        g.loft([{ z: 3.4, w: 0, h: 0 }, { z: 2.4, w: 1.6, h: 1.2 }, { z: -1.6, w: 2.4, h: 1.6, y: .1 }, { z: -2.6, w: 1.8, h: 1.2 }], 6, STEEL,
-            { colors: (r, f) => r === 1 && f < 2 ? '#f08a2c' : f === 3 || f === 4 ? BLACK : STEEL });
-        g.mirror(m => m.plate([[1.0, .6], [2.8, -1.4], [2.8, -2.2], [1.0, -2.0]], .2, BLACK, { edge: '#f08a2c' }));
-        const e = new Geo({ vary: 0 });
-        e.at({ z: -2.7, pitch: Math.PI / 2 }, c => c.cylinder(0, 0, 0, .5, .06, 8, '#ffb347'));
-        e.ico(0, .9, .4, .3, '#7dff9a');
-        return { body: g, glow: e, radius: 3.2 };
     },
     missile() {
         const g = new Geo({ vary: .04, seed: 16 });
@@ -313,14 +232,6 @@ export const ENEMY_MODELS = {
         const e = new Geo({ vary: 0 });
         e.at({ z: -1.2, pitch: Math.PI / 2 }, c => c.cylinder(0, 0, 0, .3, .1, 6, '#ffb347'));
         return { body: g, glow: e, radius: 1.2 };
-    },
-    drone() {
-        const g = new Geo({ vary: .05, seed: 15 });
-        g.ico(0, 0, 0, .8, STEEL, { sy: .6 });
-        g.mirror(m => m.plate([[.5, .3], [1.5, 0], [1.5, -.3], [.5, -.4]], .08, BLACK, { edge: RED }));
-        const e = new Geo({ vary: 0 });
-        e.ico(0, 0, .55, .28, '#ff3b3b');
-        return { body: g, glow: e, radius: 1.3 };
     }
 };
 

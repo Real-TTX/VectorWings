@@ -1,85 +1,10 @@
-// What the game shows: enemies (instanced per kind), the pilots' ships with trails, cores and soft shadows, pickups.
+// The pilots' ships with trails, cores and soft shadows, and pickups.
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { flightShadow, propulsion } from './propulsion.js';
-import { ENEMY_MODELS, PICKUP_MODELS, TEAM, buildShip } from './models.js';
+import { PICKUP_MODELS, TEAM, buildShip } from './models.js';
 import { Geo, rgb } from './kit.js';
-
-/** Instanced enemy views: show(id, kind) gives a view with root/head nodes; hide(id) returns it. */
-export class EnemyViews {
-    constructor(stage) {
-        this.stage = stage;
-        this.templates = new Map();
-        this.free = new Map();
-        this.views = new Map();
-    }
-
-    template(kind) {
-        let t = this.templates.get(kind);
-        if (t) return t;
-        const variant = kind === 'ace' ? 1 : 0;
-        const model = ENEMY_MODELS[kind === 'ace' ? 'fighter' : kind](variant);
-        const body = model.body.build('e-' + kind, this.stage.scene, this.stage.flat);
-        body.setEnabled(false);
-        const scale = { fighter: 1.35, ace: 1.4, drone: 1.2 }[kind] ?? 1;
-        if (scale !== 1) body.scaling.setAll(scale);
-        const glow = model.glow ? model.glow.build('e-' + kind + '-glow', this.stage.scene, this.stage.unlit) : null;
-        if (glow) { glow.setEnabled(false); this.stage.addGlow(glow); if (scale !== 1) glow.scaling.setAll(scale); }
-        const head = model.head ? model.head.build('e-' + kind + '-head', this.stage.scene, this.stage.flat) : null;
-        head?.setEnabled(false);
-        t = { body, glow, head, headY: model.headY ?? 0, radius: model.radius };
-        this.templates.set(kind, t);
-        return t;
-    }
-
-    show(id, kind) {
-        let view = this.views.get(id);
-        if (view) return view;
-        const list = this.free.get(kind) ?? [];
-        view = list.pop();
-        if (!view) {
-            const t = this.template(kind);
-            const root = new TransformNode('enemy', this.stage.scene);
-            root.rotationQuaternion = new Quaternion();
-            const body = t.body.createInstance('eb');
-            body.parent = root;
-            let glow = null, head = null;
-            if (t.head) {
-                head = t.head.createInstance('eh');
-                head.parent = root;
-                head.position.y = t.headY;
-                head.rotationQuaternion = new Quaternion();
-            }
-            if (t.glow) {
-                glow = t.glow.createInstance('eg');
-                glow.parent = head && kind !== 'turret' && kind !== 'tank' ? root : (head ?? root);
-                if (head && (kind === 'turret' || kind === 'tank')) glow.position.y = 0;
-                this.stage.addGlow(glow);
-            }
-            view = { kind, root, body, glow, head, flash: 0 };
-        }
-        view.root.setEnabled(true);
-        view.flash = 0;
-        view.root.scaling.setAll(1);
-        this.views.set(id, view);
-        return view;
-    }
-
-    hide(id) {
-        const view = this.views.get(id);
-        if (!view) return;
-        this.views.delete(id);
-        view.root.setEnabled(false);
-        const list = this.free.get(view.kind) ?? [];
-        list.push(view);
-        this.free.set(view.kind, list);
-    }
-
-    hideAll(keep) {
-        for (const id of [...this.views.keys()]) if (!keep?.has(id)) this.hide(id);
-    }
-}
 
 /** One pilot's ship as seen: model, engine trails, projected shadow, battle cores. */
 export class ShipView {

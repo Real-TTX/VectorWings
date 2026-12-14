@@ -7,16 +7,53 @@ export function site(rail, s, offset, y = 0) {
     return { x, y, z, yaw: rail.heading(s) };
 }
 
-// Keep the centre of each platform at the enemy's authored elevation.
+// Chamfered pads share the terrain batch. Long patrol decks cover the entire
+// four-metre travel in both directions, including the corners of the treads.
+function deckLayer(g, half, y, depth, cut, inset, wall, top) {
+    const ring = (w, d, h) => [
+        [-w + cut, h, -d], [w - cut, h, -d], [w, h, -d + cut], [w, h, d - cut],
+        [w - cut, h, d], [-w + cut, h, d], [-w, h, d - cut], [-w, h, -d + cut]
+    ];
+    const a = ring(half + inset, 3.64 + inset, y - depth);
+    const b = ring(half, 3.64, y);
+    const inside = [0, y - depth / 2, 0];
+    for (let i = 0; i < 8; i++) {
+        const j = (i + 1) % 8;
+        g.quad(a[i], a[j], b[j], b[i], wall, inside);
+    }
+    if (top) g.poly(b, top, inside);
+}
+
 export function foundations(geo, rail, level, s0, s1, rock, deck, accent) {
     for (const p of level.grounds) {
-        if (p.s < s0 || p.s >= s1) continue;
+        if (p.s < s0 || p.s >= s1 || p.y === 0) continue;
         geo.at(site(rail, p.s, p.x, p.y), g => {
-            g.cylinder(0, -1.15, 0, 5.3, 2.4, 8, rock, { radiusTop: 4.1 });
-            g.cylinder(0, .12, 0, 3.65, .35, 8, '#273855', { top: deck });
-            for (const x of [-2.7, 2.7]) {
-                g.box(x, .35, 0, .45, .2, 4, accent);
-                g.box(x, .53, -1.9, .5, .6, .4, '#243155', { top: accent });
+            const patrol = p.kind === 'tank', half = patrol ? 7.65 : 3.64;
+            const cut = patrol ? .84 : 1.4;
+            if (p.y < 2) deckLayer(g, half, -.49, 3.1, cut, .46, rock);
+            deckLayer(g, half, -.26, .33, cut, 0, '#212338');
+            deckLayer(g, half, 0, .26, cut, .12, '#525975', deck);
+            if (patrol) {
+                for (const z of [-1.52, 1.52]) {
+                    g.box(0, -.014, z, 14.2, .06, 1.25, '#564853');
+                    g.box(0, 0, z, 14.2, .055, .92, '#353342');
+                }
+            } else {
+                g.cylinder(0, -.06, 0, 2.96, .16, 12, '#393b51', { top: '#494961', capBottom: false });
+                g.cylinder(0, 0, 0, 2.63, .065, 12, '#25263b', { capBottom: false });
+            }
+            // Inlaid approach markings, collision strips and edge lights.
+            for (const side of [-1, 1]) {
+                g.box(side * (half - .28), -.02, 0, .27, .12, 4.1, '#302d45', { top: accent });
+                g.box(0, -.02, side * 3.42, 2 * (half - cut), .115, .29, '#242537');
+                for (const x of [-1, 1]) {
+                    const end = x * (half - cut - .49);
+                    g.box(end, -.22, side * 3.61, 1, .41, .32, '#303149', { top: '#a3aabc' });
+                    g.box(end, -.17, side * 3.78, .65, .135, .04, '#ffb64a', { top: '#fff3a6' });
+                    for (let k = 0; k < 3; k++) {
+                        g.box(x * (.36 + k * .32), .035, side * 3.42, .16, .025, .28, accent, { shiftX: .09 * x });
+                    }
+                }
             }
         });
     }

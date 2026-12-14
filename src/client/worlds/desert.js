@@ -3,6 +3,7 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip } from './common.js';
 import { fbm, noise2 } from '../render/kit.js';
+import { foundations } from './environment.js';
 import { THEMES } from './themes.js';
 
 // A touch warmer and clearer than the shared default.
@@ -195,11 +196,7 @@ export function createDesert(stage, { rail, level }) {
                 }
             }
             track(geo, rail, s0, s1);
-            for (const ground of level.grounds) {
-                if (ground.s < s0 || ground.s >= s1) continue;
-                const p = railPoint(rail, ground.s, ground.x, 0);
-                geo.cylinder(p[0], -1.1, p[2], 3.6, 2.6, 7, STRATA[2], { radiusTop: 3.0, top: PLATEAU[1] });
-            }
+            foundations(geo, rail, level, s0, s1, STRATA[2], '#aa8774', '#ffc350');
             mesas.forEach((m, i) => {
                 if (m.s < s0 || m.s >= s1) return;
                 const r = chunkRandom(seed + 7, i);
