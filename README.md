@@ -13,6 +13,7 @@ Freie Plätze fliegt die Crew: Mira, Brakk, Sola und Pip.
 | Administration | `/Admin/VectorWings` im jeweiligen MatGame-Host |
 | pgAdmin in Dev und Local | http://localhost:2778/ |
 | Windows | VectorWings-App mit MatGame-Serverwahl und Offline-Spiel gegen die Crew |
+| iPhone und iPad | VectorWings-App (`ios/`, MatGame-Hülle für iOS) mit Serverwahl und Offline-Spiel gegen die Crew; Querformat auf dem iPhone |
 
 ```powershell
 docker compose up -d                                  # Release
@@ -57,6 +58,7 @@ npm run build
 node scripts/serve.mjs            # Vorschau ohne Server: http://localhost:2789/vectorwings/?preview=1&mission=0
 dotnet test VectorWings.slnx
 dotnet publish src/VectorWings.App -c Release -r win-x64
+bash ios/scripts/mac.sh test      # iOS auf dem Mac mini: Hülle + UI-Tests im Simulator (Git Bash)
 ```
 
 Protokoll und „wer entscheidet was“: [docs/PROTOCOL.md](docs/PROTOCOL.md). Hinweise für die Arbeit am Code: [CLAUDE.md](CLAUDE.md).

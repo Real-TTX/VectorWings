@@ -10,7 +10,8 @@ Genre like the classic 90s rail shooters – **names, crew (Mira the otter, Brak
 never copy another game**.
 
 VectorWings is a **plugin of MatGame** (`../MatGame`, read its CLAUDE.md). It runs on a MatGame master (`/vectorwings/`, hub `/vectorwings/hub`,
-admin `/Admin/VectorWings`), as its own image (port 2776), and in the Windows app (MatGame.Shell) online or offline (`VectorWings.Local`).
+admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (MatGame.Shell) online or offline (`VectorWings.Local`), and in the iOS app
+(`ios/`, MatGame's `ios/MatGameShell`) online or offline (`src/client/net/local.js`, the JS twin of `VectorWingsLocal` – keep both in step).
 
 ## Build / run / test
 
@@ -29,6 +30,13 @@ admin `/Admin/VectorWings`), as its own image (port 2776), and in the Windows ap
   `windows-check.mjs` (the published exe through CDP). Look at the screenshots.
 - Windows app: `dotnet publish src/VectorWings.App -c Release -r win-x64 -o artifacts/windows`; test with
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9786`, `MATGAME_NO_UPDATES=1`, `MATGAME_PORTABLE=1`.
+- iOS app (`ios/`, XcodeGen, bundle `info.schmoldt.vectorwings`): built on the Mac mini from the PC with `bash ios/scripts/mac.sh build|test|run|screenshots|archive|testflight`.
+  mac.sh builds the client, copies `ios/`, the web files (as `Web/vectorwings`) and `../MatGame/ios/MatGameShell` to the Mac (`Development/VectorWings/ios`,
+  `Development/MatGame/ios/MatGameShell`); `SKIP_WEB=1` keeps the web files there. `test` = the shell's unit tests + the UI tests (`ios/UITests`: a fresh install
+  and an offline flight; `MATGAME_ONLINE=1` also a guest on games.rltx.de in a Kernjagd – it makes a guest account there). `fetch-screenshots` brings
+  `build/screenshots` back – look at them. `run` prints the page's errors; `MATGAME_QUERY=preview=1&mission=0` opens a preview in debug builds.
+  The icon is `branding/icon-bleed.svg` at 1024 px, RGB without alpha (`ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`). TestFlight as for the
+  Mat apps (MatDoMobile docs/RELEASE.md: one upload at a time on the Mac; the app must exist in App Store Connect first).
 
 ## Rules (from the owner's guidelines — keep them)
 
@@ -70,7 +78,10 @@ src/client               the browser part (bundled):
   bosses/                base (parts, armour, scheduling), finish (paint, edge lighting, hit and damage feedback), carapace (bevels and rings), signal (shared phase cues),
                          warden and river-armor (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
   convoy.js (evacuation ferries), hud.js, crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
+  net/local.js           VectorWingsPageLocal: the offline game in the page for the iOS app (hub methods, /progress, /profile, the saved profile; room = LoopbackRoom)
 src/VectorWings.Module/wwwroot   index.html, flight.css, navigation.css (formation and campaign chart), instruments.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
+ios/                     the iOS app: project.yml (XcodeGen), App/VectorWingsApp.swift (MatGameView), Resources (icon), UITests/FlightTests, scripts (mac.sh, build.sh, testflight.sh)
+branding/                icon.svg (the mark), icon-bleed.svg (the iOS icon)
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```

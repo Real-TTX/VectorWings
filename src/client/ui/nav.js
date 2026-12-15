@@ -12,12 +12,14 @@ export class Nav {
         this.held = null;
         this.holdTime = 0;
         this.padPrevious = [];
-        this.lastDevice = 'keyboard';
+        // a touch screen starts with touch: text fields then wait for a tap instead of calling the on-screen keyboard on their own
+        this.lastDevice = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
         addEventListener('keydown', event => this.key(event), true);
         addEventListener('pointermove', event => {
             const item = event.target.closest?.('[data-nav]');
             if (item && this.root?.contains(item) && item !== this.current && !item.disabled) this.focus(item, false);
-            if (this.lastDevice !== 'pointer') { this.lastDevice = 'pointer'; this.onDevice?.(this.lastDevice); }
+            const device = event.pointerType === 'touch' ? 'touch' : 'pointer';
+            if (this.lastDevice !== device) { this.lastDevice = device; this.onDevice?.(this.lastDevice); }
         });
     }
 
@@ -42,7 +44,7 @@ export class Nav {
         if (!item) return;
         item.classList.add('focus');
         if (document.activeElement && document.activeElement !== item && document.activeElement.matches?.('input,select')) document.activeElement.blur();
-        if (item.matches('input,select')) item.focus({ preventScroll: true });
+        if (item.matches('input,select') && (sound || this.lastDevice !== 'touch')) item.focus({ preventScroll: true });
         item.scrollIntoView?.({ block: 'nearest' });
         if (sound) this.sound('move');
         this.handlers.focus?.(item);

@@ -17,6 +17,7 @@ import { Nav } from './ui/nav.js';
 import { FlightMenu } from './ui/flight-menu.js';
 import { LEVELS } from './level.js';
 import { LoopbackRoom } from './net/loopback.js';
+import { VectorWingsPageLocal } from './net/local.js';
 import './worlds/all.js';
 
 const $ = id => document.getElementById(id);
@@ -606,7 +607,7 @@ class App {
             $('network').textContent = 'OFFLINE';
             $('guest').hidden = true;
             this.needsPilot = false;
-            await this.startTransport(new LocalTransport({ game: GAME }));
+            await this.startTransport(new LocalTransport({ game: GAME, page: () => new VectorWingsPageLocal() }));
             return;
         }
         if (context.problem) throw context.problem;

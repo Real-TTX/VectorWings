@@ -69,6 +69,9 @@ Flags: `1` Feuer · `2` Boost · `4` Bremse · `8` Fassrolle · `16` Looping/Wen
 
 `VectorWings.Local` hostet denselben `Room` (Gast + Crew als Bots) und speichert `flight-progress.json` (`matches, cleared, bestScore, best: [[mission, score]], medals`).
 
+In der iOS-App gibt es kein C#: Dort antwortet `src/client/net/local.js` (`VectorWingsPageLocal`) im Browser-Teil mit denselben Formen. Der Raum ist der `LoopbackRoom`, der Spielstand
+hat dieselben Felder und liegt im Speicher der Hülle unter `local.vectorwings` (MatGame docs/PROTOCOL.md „Offline in the page“). Wer `VectorWingsLocal` ändert, ändert `local.js` mit.
+
 ## Kampagnenfortschritt
 
 Die Reihenfolge der Einträge in `Levels.json` bestimmt die Kapitel. Ihre IDs beginnen bei 0 und bleiben für bestehende Spielstände stabil. `Levels.Unlocked` gibt das erste noch fehlende Kapitel, alle bereits geschafften Kapitel und explizite Freigaben (`Pilot.Granted`) zurück. Das gilt auch bei Lücken aus älteren Spielständen oder Koop-Beitritten. Medaillen ändern die Freischaltung nicht. Online und offline prüft `Create` den Zugriff auf Kampagnenmissionen. Der Browser verwendet dieselbe Reihenfolge für die Karte und die Vorschau.
