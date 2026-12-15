@@ -5,7 +5,11 @@ const coats = {
     mira: ['#833c2d', '#b25a35', '#f4c095', '#89aa40'],
     brakk: ['#252136', '#777183', '#eee1da', '#ac5742'],
     sola: ['#e4791e', '#f69538', '#ffe1b5', '#ffc332'],
-    pip: ['#b77859', '#e4aa80', '#ffe8d6', '#ffbd23']
+    pip: ['#b77859', '#e4aa80', '#ffe8d6', '#ffbd23'],
+    rico: ['#514963', '#908297', '#fff1db', '#ef981d'],
+    penny: ['#15162c', '#292741', '#f4efff', '#7584e3'],
+    bo: ['#683322', '#ad5735', '#efa874', '#f2a026'],
+    nima: ['#b33a22', '#f66a2c', '#fff1db', '#ffb522']
 };
 const ball = (g, x, y, z, rx, ry, rz, color, detail = 0) => g.ico(x, y, z, 1, color, { sx: rx, sy: ry, sz: rz, detail });
 const spike = (g, a, b, point, c, color) => {
@@ -19,11 +23,21 @@ const spike = (g, a, b, point, c, color) => {
 function skull(g, key, coat) {
     const [base, light, cream] = coat;
     const badger = key === 'brakk', owl = key === 'pip', cat = key === 'sola';
+    const bear = key === 'bo', penguin = key === 'penny', raccoon = key === 'rico', panda = key === 'nima';
     const profile = [
         [-.29, .094, .123], [-.244, .184, .185], [-.188, .244, .219], [-.11, .286, .238],
         [-.056, .304, .251], [.011, .303, .244], [.065, .299, .24], [.127, .275, .221],
         [.183, .239, .188], [.235, .167, .142], [.264, .08, .08], [.273, 0, 0]
     ];
+    // Broaden Bo's jaw and Nima's ruff, but taper Penny's cap above her bib.
+    for (const [j, section] of profile.entries()) {
+        if (bear) section[1] *= j <= 4 ? 1.15 : 1.04;
+        if (penguin) {
+            section[1] *= j <= 3 ? 1.12 : .93;
+            if (j < 4) section[2] *= 1.12;
+        }
+        if (panda && j < 5) section[1] *= 1.1;
+    }
     const ring = profile.map(([y, w, d], j) => Array.from({ length: 28 }, (_, i) => {
         const u = Math.min(i, 28 - i);
         const axis = j > 6 && j < 10 && u > 0;
@@ -39,6 +53,10 @@ function skull(g, key, coat) {
         if (badger) tint = u === 0 && j < 7 ? cream : (j >= 3 && j < 7 && u < stripe || j >= 7 && u === 0 || j < 2) ? base : u < 6 ? cream : light;
         if (cat && j >= 7 && j < 10 && (u === 1 || u === 3 && j < 9)) tint = ink;
         if (owl) tint = j === 8 && u % 2 === 1 || u === 5 && j < 5 ? base : u < 5 ? cream : light;
+        if (penguin) tint = (j <= 3 && u < 7) || (j === 4 && u >= 3 && u < 6) ? cream : j > 7 ? light : base;
+        if (raccoon && j >= 3 && j < 6 && u <= 6) tint = ink;
+        if (raccoon && j === 6 && u > 0 && u < 5) tint = cream;
+        if (panda) tint = j <= 4 && u >= 3 && u <= 5 ? cream : u < 3 && j <= 5 ? '#8a271e' : light;
         const breakUp = (owl && j === 8 || cat && j === 7 || badger && j === 7 || !badger && j === 9);
         const bright = breakUp ? (badger || owl ? cream : light) : tint;
         const a = ring[j][i], b = ring[j][k], c = ring[j + 1][k], d = ring[j + 1][i];
@@ -48,11 +66,33 @@ function skull(g, key, coat) {
     }
     // Sculpted guard hairs break the silhouette and carry the markings around the cheek.
     g.mirror(f => {
+        if (penguin) {
+            // Feather patch tapering into the dark cap.
+            spike(f, [.125, -.081, -.208], [.23, -.113, -.172], [.217, .041, -.157], [.243, -.068, -.117], cream);
+            return;
+        }
+        if (raccoon || panda) {
+            const mask = raccoon ? ink : '#812125';
+            spike(f, [.035, -.032, -.227], [.12, .067, -.22], [.277, .027, -.119], [.196, -.107, -.20], mask);
+            spike(f, [.041, .058, -.224], [.127, .145, -.19], [.22, .077, -.156], [.099, .072, -.235], cream);
+            if (raccoon) spike(f, [.071, .094, -.218], [.119, .152, -.192], [.296, .073, -.093], [.211, .071, -.169], cream);
+            spike(f, [.106, -.085, -.233], [.198, -.08, -.216], [.313, .011, -.124], [.28, -.17, -.11], cream);
+        }
+        if (panda || bear) {
+            for (let i = 0; i < 4; i++) {
+                const x = .104 + i * .041;
+                spike(f, [x - .066, -.139, -.215], [x + .064, -.12, -.16], [x + .04, -.302 + .018*i, -.112],
+                    [x, -.13, -.061], panda && i < 3 ? cream : base);
+            }
+        }
         for (let i = 0; i < 6; i++) {
             const x = .195 + .032 * Math.sin(i * 1.5);
             const y = .095 - .052 * i;
-            const tip = (cat || owl ? .337 : .286) - Math.max(0, i - 3) * .027 + .012 * Math.sin(i * 9);
-            const color = owl ? (i % 3 ? cream : light) : badger ? (i < 3 ? base : cream) : i >= 4 ? cream : cat && i % 2 ? ink : light;
+            const tip = (bear || raccoon || panda ? .359 : cat || owl ? .337 : .286) - Math.max(0, i - 3) * .027 + .012 * Math.sin(i * 9);
+            let color = owl ? (i % 3 ? cream : light) : badger ? (i < 3 ? base : cream) : i >= 4 ? cream : cat && i % 2 ? ink : light;
+            if (raccoon) color = i === 0 ? cream : i <= 2 ? ink : cream;
+            if (panda) color = i <= 1 || i === 5 ? light : cream;
+            if (bear) color = i < 2 ? light : base;
             spike(f, [x, y + .064, -.136], [x, y - .054, -.137], [tip, y - .074, -.07], [.239, y, .055], color);
         }
         for (let i = 0; i < 4; i++) {
@@ -77,7 +117,21 @@ function skull(g, key, coat) {
 
 function ear(g, key, coat) {
     const [base, light, cream] = coat;
-    if (key === 'sola') {
+    if (key === 'nima') {
+        ball(g, 0, .04, 0, .118, .122, .06, cream, 1);
+        ball(g, .007, .044, -.032, .086, .088, .049, '#482333', 1);
+        ball(g, 0, .018, -.07, .054, .052, .02, '#a83d35', 1);
+        for (let i = 0; i < 3; i++) {
+            spike(g, [-.11, -.014, -.046], [-.05 + i * .047, .01, -.08],
+                [-.04 + i * .048, .086 - i * .019, -.1], [0, -.025, -.106], cream);
+        }
+    } else if (key === 'rico') {
+        spike(g, [-.137, .01, -.077], [.098, -.056, -.056], [.063, .2, 0], [.002, .004, .102], light);
+        spike(g, [-.102, .006, -.09], [.07, -.043, -.075], [.06, .16, -.04], [.016, .07, -.09], ink);
+        spike(g, [-.07, 0, -.098], [.046, -.021, -.097], [.022, .073, -.092], [.013, .04, -.109], '#914850');
+        spike(g, [.05, .06, -.037], [.063, .2, 0], [.096, .095, .003], [.006, .084, .048], light);
+        spike(g, [-.078, -.021, -.075], [.035, -.06, -.087], [.06, .016, -.108], [.032, .002, .025], cream);
+    } else if (key === 'sola') {
         spike(g, [-.106, -.015, -.067], [.097, -.046, -.052], [.091, .218, -.01], [0, .004, .103], base);
         spike(g, [-.094, -.004, -.075], [.076, -.017, -.064], [.084, .193, -.022], [.022, .027, -.09], '#422239');
         spike(g, [-.066, -.007, -.092], [.064, -.012, -.079], [.067, .136, -.06], [.018, .026, -.116], '#e9afa0');
@@ -119,6 +173,16 @@ function headset(g) {
 
 function muzzle(g, key, coat) {
     const [base, light, cream] = coat;
+    if (key === 'penny') {
+        g.loft([{ z: -.452, y: -.11, w: .012, h: .013 }, { z: -.397, y: -.078, w: .12, h: .065 },
+            { z: -.256, y: -.059, w: .198, h: .119 }, { z: -.183, y: -.065, w: .262, h: .12 }],
+            8, '#eb720d', { colors: (_, i) => i <= 2 ? '#ffb715' : i === 3 || i === 7 ? '#ff8700' : '#57252a' });
+        g.mirror(f => {
+            ball(f, .044, -.032, -.306, .01, .008, .023, '#90370a');
+            spike(f, [.108, -.095, -.224], [.09, -.074, -.277], [.168, -.065, -.212], [.065, -.068, -.125], '#fa9113');
+        });
+        return;
+    }
     if (key === 'pip') {
         g.loft([{ z: -.383, y: -.112, w: 0, h: 0 }, { z: -.348, y: -.061, w: .094, h: .114 },
             { z: -.301, y: -.046, w: .128, h: .134 }, { z: -.225, y: -.041, w: .131, h: .109 }], 8, ink,
@@ -133,8 +197,21 @@ function muzzle(g, key, coat) {
         });
         return;
     }
+    if (key === 'bo') {
+        g.loft([{ z: -.424, y: -.11, w: .174, h: .109 }, { z: -.369, y: -.109, w: .283, h: .148 },
+            { z: -.198, y: -.132, w: .402, h: .227 }, { z: -.118, y: -.148, w: .47, h: .243 }], 12, cream);
+        g.loft([{ z: -.488, y: -.085, w: .103, h: .086 }, { z: -.454, y: -.072, w: .192, h: .118 },
+            { z: -.395, y: -.08, w: .138, h: .089 }], 9, ink, { colors: (_, i) => i < 3 ? '#5b3842' : ink });
+        g.mirror(f => {
+            ball(f, .052, -.082, -.484, .023, .017, .014, black);
+            ball(f, .129, -.147, -.211, .131, .094, .078, light, 1);
+            spike(f, [.132, .055, -.207], [.12, .116, -.192], [.255, .112, -.131], [.246, .069, -.177], base);
+        });
+        g.box(0, -.14, -.425, .011, .065, .007, '#542734');
+        return;
+    }
     const badger = key === 'brakk', cat = key === 'sola';
-    const tip = badger ? -.462 : cat ? -.362 : -.398;
+    const tip = badger ? -.462 : cat || key === 'nima' ? -.362 : -.398;
     g.loft([{ z: tip + .039, y: -.088, w: .155, h: .113 }, { z: -.257, y: -.062, w: .244, h: .161 },
         { z: -.137, y: -.07, w: .36, h: .224 }], 10, cream, { colors: (i, k) => k < 4 ? badger ? cream : light : cream });
     g.mirror(f => {
@@ -169,19 +246,24 @@ function muzzle(g, key, coat) {
 export function makeFace(key, head, part, node, stage) {
     const coat = coats[key] ?? coats.mira;
     const owl = key === 'pip', cat = key === 'sola', badger = key === 'brakk';
+    const bear = key === 'bo', penguin = key === 'penny';
+    const chin = penguin ? -.077 : bear ? -.169 : owl ? -.075 : -.148;
     const [, , cream, iris] = coat;
     part(head, 'coat', g => {
-        g.cylinder(0, -.253, .01, .156, .222, 11, owl ? cream : coat[0], { radiusTop: .212 });
+        g.cylinder(0, -.253, .01, .156, .222, 11, owl || penguin ? cream : coat[0], { radiusTop: .212 });
         skull(g, key, coat);
         muzzle(g, key, coat);
         headset(g);
     });
     const jaw = node('jaw', head, 0, owl ? -.075 : -.153, -.205);
     part(jaw, 'chin', g => {
-        if (owl) {
+        if (penguin) {
+            g.loft([{ z: -.238, y: -.026, w: .014, h: .01 }, { z: -.143, y: -.042, w: .124, h: .051 },
+                { z: .013, y: -.028, w: .199, h: .095 }], 7, '#ec6909', { colors: (_, i) => i <= 2 ? '#613433' : '#ffa51a' });
+        } else if (owl) {
             g.loft([{ z: -.154, w: .016, h: .025 }, { z: -.093, w: .104, h: .063 }, { z: 0, w: .12, h: .095 }], 7, '#392840');
         } else {
-            const d = badger ? .25 : cat ? .15 : .186;
+            const d = badger ? .25 : bear ? .219 : cat || key === 'nima' ? .15 : .186;
             g.loft([{ z: -d, w: .073, y: -.038, h: .05 }, { z: -d * .8, w: .194, y: -.049, h: .082 },
                 { z: -.037, w: .304, y: -.043, h: .129 }, { z: .13, w: .328, y: -.048, h: .139 }], 10, cream);
             ball(g, 0, -.004, -d * .52, .124, .022, d * .505, '#37182a', 1);
@@ -212,13 +294,13 @@ export function makeFace(key, head, part, node, stage) {
         }, stage.unlit);
         const brow = node('brow', socket, 0, h, -.032);
         part(brow, 'brow', g => {
-            const color = badger ? '#21192d' : owl ? cream : '#351923';
+            const color = badger || key === 'rico' ? '#21192d' : owl || penguin ? cream : '#351923';
             g.loft([{ z: -.012, w: .157, h: .023 }, { z: .023, w: .192, h: .042 }, { z: .056, w: .155, h: .053 }], 6, color);
             spike(g, [.023, .024, -.005], [.062, -.014, -.009], [.121, .016, .038], [.07, .032, .047], color);
         });
-        const pinna = node('ear', head, side * (cat ? .193 : .223), cat ? .148 : .169, .035);
+        const pinna = node('ear', head, side * (cat ? .193 : .223), cat ? .148 : bear ? .212 : .169, .035);
         pinna.scaling.x = side;
-        if (!owl) part(pinna, 'ear', g => ear(g, key, coat));
+        if (!owl && !penguin) part(pinna, 'ear', g => ear(g, key, coat));
         return { side, eye, pupil, brow, pinna };
     });
     return (t, talk, mood, look, tilt) => {
@@ -226,7 +308,7 @@ export function makeFace(key, head, part, node, stage) {
         const happy = mood === 'happy', worry = mood === 'concerned', stern = mood === 'angry';
         const blink = Math.min(1, Math.abs(cycle - 1.57) * 11, Math.abs(cycle - 4.16) * 14);
         jaw.rotation.x = -talk * (owl ? .42 : badger ? .17 : .235);
-        jaw.position.y = (owl ? -.075 : -.148) - talk * .009;
+        jaw.position.y = chin - talk * .009;
         for (const { side, eye, pupil, brow, pinna } of eyes) {
             eye.scaling.y = .056 + .944 * blink * (stern ? .72 : happy ? .83 : 1);
             eye.rotation.z = stern ? .28 : worry ? -.09 : happy ? .025 : .11;

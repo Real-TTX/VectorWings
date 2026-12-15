@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="flight.css">
 <link rel="stylesheet" href="cinema.css">
 <link rel="stylesheet" href="touch.css">
+<link rel="stylesheet" href="instruments.css">
 <script type="module" src="vendor/flight-bundle.js"></script>
 </head>
 <body class="menu" data-screen="press">
@@ -218,10 +219,7 @@
 <section id="hud" aria-label="Instrumente" hidden>
     <div class="hud-top">
         <div class="hud-left">
-            <div class="pilot-card"><i id="hud-portrait" class="portrait"></i>
-                <div class="pilot-data"><div class="line"><b id="hud-lives">×3</b><span id="hud-laser">LASER</span></div>
-                    <div class="shield"><i id="hud-shield"></i></div>
-                    <div class="line small"><span>BOMBEN <b id="hud-bombs"></b></span><span id="hud-cores" hidden></span></div></div></div>
+            <div id="hud-pilot"></div>
             <div id="hud-wing"></div>
         </div>
         <div id="hud-boss" hidden><div class="boss-line"><strong id="boss-name"></strong><small id="boss-phase"></small></div><div class="boss-bar"><i id="boss-bar"></i><span>BOSS</span></div></div>

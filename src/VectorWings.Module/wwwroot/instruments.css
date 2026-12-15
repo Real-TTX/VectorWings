@@ -1,0 +1,259 @@
+/* Pilot instruments. The accent identifies the pilot, the segmented light
+   strip is reserved for health. The bottom of each bezel has a polished lip. */
+.portrait { display: block; flex: none; background: center/cover }
+#hud-wing { display: grid; width: max-content; gap: .38em; margin-top: .5em }
+.hud-left { font-size: clamp(13px, min(1.38vw, 2.26dvh), 19px); line-height: 1; font-variant-numeric: tabular-nums }
+.crew-card {
+    --hp: #58ffac; --hp-edge: #10bc99; --glow: #67edd1;
+    --face: 3.13em; --cut-size: .64em; --level: .54em; --ticks: 10;
+    --shape: polygon(var(--cut-size) 0, 100% 0, 100% 66%, calc(100% - var(--cut-size)) 100%, 0 100%, 0 var(--cut-size));
+    position: relative; width: 13.95em; color: #f3fbff;
+    filter: drop-shadow(0 2px 3px #0107198c);
+}
+.crew-card.pilot-card { --face: 5.2em; --level: .9em; --cut-size: .98em; width: 20.2em }
+.crew-card[data-health=hurt] { --hp: #ffde5c; --hp-edge: #ed8c26; --glow: #ffde69 }
+.crew-card[data-health=critical] { --hp: #ff645a; --hp-edge: #e72a4f; --glow: #ff685b }
+.crew-card.has-cores { --ticks: 5; --hp: var(--team); --hp-edge: var(--team); --glow: var(--team) }
+.crew-shell {
+    padding: 1px 1px 2px; clip-path: var(--shape); background: linear-gradient(155deg,#d2e8ff 0%, #5878a0 13%, #233750 36%,#4773a5 70%,#1d334a);
+}
+.crew-glass {
+    display: flex; padding: .18em .98em .18em .18em; align-items: center; gap: .53em;
+    background: linear-gradient(120deg, #102247 0 33%, #102447 33%, #06142d 65%, #102340 100%);
+    clip-path: var(--shape); position: relative;
+}
+.pilot-card .crew-glass { padding: .23em 1.28em .23em .23em; gap: .7em }
+.crew-glass::before, .crew-glass::after { content: ''; position: absolute; pointer-events: none }
+.crew-glass::before {
+    left: calc(var(--face) + .25em); right: 0; top: 0; height: 52%;
+    background: linear-gradient(128deg,#6badff29,#80a9ff00 60%);
+    border-top: 1px solid #dfeeff42;
+}
+.crew-glass::after {
+    height: .42em; width: .32em; right: .29em; top: 22%; transform: skewY(-32deg);
+    background: var(--team); box-shadow: 0 .58em #416397,0 1.16em #284371;
+}
+.crew-bezel {
+    --edge: polygon(16% 0,100% 0,100% 84%,84% 100%,0 100%,0 16%);
+    position: relative; flex: none; width: var(--face); aspect-ratio: 1; padding: .105em; clip-path: var(--edge);
+    background: linear-gradient(130deg,#d9faff 0%,var(--team) 20% 39%,#142540 60% 68%,var(--team) 91%);
+}
+.crew-card .portrait, #comm-portrait {
+    position: relative; height: 100%; overflow: hidden;
+    background: radial-gradient(ellipse at 68% 63%,color-mix(in srgb,var(--team,#509fff) 70%,#3251a0), #142d5a 65%,#050e20);
+    isolation: isolate;
+}
+.crew-card .portrait { width: 100%; clip-path: var(--edge) }
+#hud .portrait>i { position: absolute; inset: 0; background-size: 800% 600%; background-repeat: no-repeat }
+#hud .portrait::after {
+    content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(#a5e7ff0c 0 1px, transparent 1px 4px),linear-gradient(180deg,#9dd8ff11,transparent 30% 80%, #06112c47);
+    box-shadow: inset 0 0 .32em #09183d80;
+}
+.crew-info { flex: 1; min-width: 0; position: relative; display: grid; gap: .36em }
+.pilot-card .crew-info { gap: .51em }
+.crew-row, .crew-name, .reserves, .vitals, .payload { display: flex; align-items: center; gap: .22em; min-width: 0 }
+.crew-row { gap: .46em; justify-content: space-between }
+.crew-name { flex: 1 }
+.crew-name b {
+    font: italic 900 .88em/1.14 var(--display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 .1em #020d25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pilot-card .crew-name b { font-size: 1.2em }
+.reserves { font: italic 900 .9em/1 var(--display); color: #fff3d4; flex: none }
+.reserves svg, .vitals svg { fill: currentColor; width: 1.24em; flex: none }
+.reserves svg { color: var(--accent-2); transform: rotate(12deg) }
+.vitals { flex: none; gap: .14em }
+.vitals svg { width: .73em; color: var(--hp) }
+.vitals b { font: 900 1.02em/1 var(--text); color: var(--hp); letter-spacing: -.025em }
+.vitals small { margin-top: .23em; font-size: .69em; color: #adc6e1; font-weight: 700 }
+.pilot-card .vitals { font-size: 1.23em }
+.has-cores .vitals svg { display: none }
+.has-cores .vitals small { color: #d3e6ff; font-size: .59em; letter-spacing: .05em }
+.health-track {
+    width: 100%; height: var(--level); background: #213956; outline: 1px solid #020d20; position: relative;
+    transform: skewX(-16deg); overflow: hidden; box-shadow: 0 -1px 0 #000,0 2px 0 #a1ccff44;
+}
+.health-track>i { position: absolute; inset: 0; transform-origin: left center }
+.chip-loss { background: #ff725e; transition: transform .48s .25s cubic-bezier(.44,.07,.29,.94) }
+.health-fill { background: linear-gradient(180deg,#ffffffb8,transparent 24% 66%,#00000026),linear-gradient(95deg,var(--hp-edge),var(--hp)); box-shadow: 0 0 .42em var(--glow) }
+.notches { background: linear-gradient(90deg, transparent calc(100% - .115em), #08172e 0) 0 0/calc(100% / var(--ticks)) 100% }
+.has-cores .notches { background-image: linear-gradient(90deg,transparent calc(100% - .29em), #08172e 0) }
+.crew-card[data-event=heal] .chip-loss { transition: none; background: #bcfffb }
+.crew-card[data-event=heal] .health-fill { transition: transform .56s ease-out }
+.crew-card[data-event] .health-track::after {
+    content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,transparent, #fffc,transparent);
+    animation: recharge .69s ease-out forwards; width: 23%;
+}
+.crew-card[data-event=impact] .health-track::after { animation-direction: reverse; animation-duration: .36s }
+@keyframes recharge { from { transform: translateX(-105%) } to { transform: translateX(450%) } }
+.hp-change {
+    position: absolute; left: calc(100% + .26em); top: 33%; opacity: 0; color: #afffff; font: italic 900 1em var(--display);
+    text-shadow: 0 2px 0 #031531,0 0 .32em #00173c,-1px -1px 1px #041e4e;
+}
+[data-event=impact] .hp-change { color: #ffb49a; text-shadow: 0 2px 0 #5f1121,0 0 .4em #160324,-1px -1px 1px #581120 }
+[data-event=impact] .crew-shell { background: linear-gradient(130deg,#fff1ad,#ff3c28,#ffad58) }
+[data-event=heal] .crew-shell { background: linear-gradient(130deg,#d7ffff,#5effbd,#339efc) }
+[data-health=critical] .crew-glass { background: linear-gradient(110deg,#5b172d,#201327 75%) }
+[data-health=critical] .crew-glass::after { background: #ff6157; box-shadow: 0 .58em #ff6157,0 1.16em #ff6157; animation: blink .47s infinite alternate }
+[data-health=critical] .health-fill { animation: blink .47s infinite alternate }
+.crew-status { display: none; font-size: .67em; letter-spacing: .12em; color: #ffcd73 }
+.crew-card:is([data-health=repair],[data-health=out]) :is(.vitals,.health-track) { display: none }
+.crew-card:is([data-health=repair],[data-health=out]) .crew-status { display: block }
+.crew-card:is([data-health=repair],[data-health=out]) .crew-bezel { filter: grayscale(1); opacity: .63 }
+.crew-card[data-health=repair] .crew-status::before {
+    content: '+'; display: inline-block; margin-right: .4em; color: #b7f9ff; animation: blink .48s infinite alternate;
+}
+.crew-card[data-health=out] { opacity: .68 }
+.payload { justify-content: space-between; font: 800 .72em/1.1 var(--text); letter-spacing: .06em; white-space: nowrap }
+#hud-laser { color: #7adeff; overflow: hidden; text-overflow: ellipsis }
+#hud-laser::before {
+    content: ''; display: inline-block; width: .21em; height: .75em; margin: 0 .84em 0 .18em;
+    transform: skewX(-26deg); background: var(--cyan); box-shadow: .36em 0 #beefff;
+}
+.bombs { color: #adc6e1; font-size: .91em }
+#hud-bombs { color: #ffb250; letter-spacing: .11em; font-size: 1.17em }
+.voice { display: none; gap: .09em; align-items: center; height: 1em }
+.transmitting .voice { display: flex }
+.transmitting .crew-bezel { background: #9af9ff }
+.voice i { width: .15em; height: .7em; background: #81faff; animation: voice .24s ease-in-out infinite alternate }
+.voice i:nth-child(2) { animation-delay: -.13s; animation-duration: .15s }
+.voice i:nth-child(3) { animation-delay: -.24s; animation-duration: .21s }
+.voice i:nth-child(4) { animation-delay: -.06s; animation-duration: .2s }
+@keyframes voice { from { transform: scaleY(.26) } to { transform: scaleY(1.12) } }
+@keyframes blink { to { opacity: .55 } }
+@media (prefers-reduced-motion: reduce) {
+    .crew-card[data-event] .health-track::after { display: none }
+    .crew-card *, .crew-card *::after, .crew-card *::before { animation: none !important; transition: none !important }
+}
+/* Keep projected ship labels behind the fixed instruments. */
+.hud-left, .hud-score { z-index: 1 }
+.hud-score, #hud-boss, #hud-timer {
+    background: linear-gradient(118deg,#1b3457ea,#06152eeb 65%,#102648ee);
+    box-shadow: inset 0 1px #a4d5ffb0,inset 0 -2px #6891bd70;
+    clip-path: polygon(0 0,calc(100% - .8em) 0,100% .8em,100% 100%, .8em 100%,0 66%);
+}
+.hud-score {
+    padding: .36em 1em .54em 1.38em; line-height: 1.2; gap: .21em; font-size: clamp(13px,1.3vw,18px);
+    text-shadow: 0 2px #041327; border-left: .18em solid #7acffe;
+}
+.hud-score div { gap: .7em }
+.hud-score small { color: #b7d5f7; font: 800 .72em/1 var(--text); letter-spacing: .12em }
+#hud-score { font-size: 1.9em; transform-origin: right center }
+.hits b { font-size: 1.05em; letter-spacing: .08em }
+#hud-timer { font-size: clamp(17px,2.4vw,36px); padding: .1em .72em .25em; font-variant-numeric: tabular-nums }
+#hud-boss {
+    background: linear-gradient(110deg,#3b132bde,#0c1027ee 70%); padding: .48em 1em .72em;
+    box-shadow: inset 0 1px #ff997d,inset 0 -2px #ff725e66;
+    font-size: clamp(12px,1.26vw,19px); left: 53%; width: min(41vw,480px);
+}
+.boss-line { gap: .48em }
+.boss-line small { font: 800 .79em var(--text); white-space: nowrap; letter-spacing: .05em }
+.boss-bar { height: .85em; transform: skewX(-16deg); background: #472031; box-shadow: 0 1px 0 #ffffff60 }
+.boss-bar i {
+    background: linear-gradient(#ffffff73,transparent 28% 72%,#730a2938),linear-gradient(90deg, #ed2253,#ff845f);
+}
+.boss-bar::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent calc(100% - 2px),#360e23a8 0) 0 0/5% 100%;
+}
+.boss-bar span { font: 900 .7em/1.2 var(--text); text-shadow: 0 1px 2px #471125 }
+.meters { gap: 5px }
+.meter { position: relative; box-shadow: 0 0 0 2px #0b1c34,0 0 0 3px #79b3eb99 }
+.meter::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg,transparent calc(100% - 2px), #071b36b3 0) 0 0/10% 100%,linear-gradient(#fff9,transparent 28% 75%,#08152d55);
+}
+#comm { background: linear-gradient(116deg,#102b53ef,#081632eb); box-shadow: inset 0 1px #7bb3de77,inset 0 -2px #6b8ebd66 }
+.large-hp .vitals small { display: none }
+.long-name .crew-name b { font-family: var(--text); text-transform: none; letter-spacing: 0 }
+.long-name.pilot-card .crew-name b { font-size: 1.02em }
+.long-name .reserves {
+    position: absolute; right: calc(100% + .83em); bottom: -.37em; background: #041129ec;
+    padding: .18em .34em .23em .66em; clip-path: polygon(.48em 0,100% 0,100% 100%,0 100%);
+}
+@media (max-width: 1030px), (max-height: 635px) {
+    .hud-score { font-size: clamp(11px,1.34vw,13px) }
+    #hud-score { font-size: 1.7em }
+    .hud-score div { gap: .45em }
+}
+@media (max-height: 520px), (max-width: 700px) {
+    .hud-score { font-size: 11px; padding: .43em .91em .51em 1.22em }
+    .hud-score small { font-size: .83em }
+    #hud-score { font-size: 1.53em }
+    .hits b { font-size: 1.18em }
+    .boss-line { font-size: 1em; flex-wrap: wrap }
+    #hud-boss { padding: .43em .86em .66em; gap: .28em }
+    .meter { box-shadow: 0 0 0 1px #0b1c34,0 0 0 2px #79b3eb99 }
+}
+@media (max-width: 410px) {
+    .hud-score { padding-right: .64em; padding-left: .9em; font-size: 10px }
+    #hud-score { font-size: 1.45em }
+    .hud-score small { letter-spacing: .05em }
+}
+@media (max-width: 373px) {
+    .hud-score div:first-child small { display: none }
+    .hud-score { padding-left: .7em }
+    #hud-score { font-size: 1.38em }
+}
+
+@media (max-width: 1030px), (max-height: 635px) {
+    .hud-left { font-size: clamp(11.6px, min(1.45vw, 2.45dvh), 13.8px) }
+    .crew-card { --face: 2.96em }
+    .crew-card.pilot-card { width: 19.5em }
+    .pilot-card .crew-name b { font-size: 1.1em }
+    .pilot-card .vitals { font-size: 1.08em }
+    #hud-boss { width: min(41vw, 440px); left: 54% }
+}
+@media (max-height: 520px), (max-width: 700px) {
+    .hud-left { font-size: clamp(10px, min(1.37vw, 2.79dvh), 11.6px) }
+    .crew-card { --face: 2.95em; --level: .61em; width: 14.15em }
+    .crew-card.pilot-card { --face: 5.12em; width: 19.2em; --level: .86em }
+    .crew-glass { gap: .4em; padding: .12em .85em .12em .12em }
+    .pilot-card .crew-glass { gap: .48em; padding: .2em .92em .2em .2em }
+    .crew-name b { font-size: .99em }
+    .pilot-card .crew-name b { font-size: 1.13em }
+    .vitals small { margin-top: .11em; font-size: .78em }
+    .vitals b { font-size: 1.08em }
+    .wing-card .vitals svg { display: none }
+    .reserves { font-size: .94em }
+    .payload { font-size: .8em; letter-spacing: .01em }
+    .crew-status { font-size: .79em }
+    #hud-wing { gap: .19em; margin-top: .27em }
+    #hud-boss { width: 35vw; left: 54% }
+    .hp-change { font-size: 1.1em }
+    .hud-left:has(+ #hud-boss:not([hidden])) .pilot-card .hp-change { display: none }
+}
+@media (max-height: 358px) and (orientation: landscape) {
+    .crew-card { --face: 2.48em }
+    .crew-card.pilot-card { --face: 4.46em; width: 18.9em }
+    .pilot-card .crew-info { gap: .27em }
+    #hud-boss { left: 54%; width: 31vw }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+    .hud-left { font-size: clamp(10px, 2.9vw, 13px) }
+    .crew-card { --face: 3.2em }
+    .crew-card.pilot-card { --face: 5.36em; width: 19.75em }
+    #hud-boss { left: auto; right: 12px; transform: none; width: 46%; top: 96px }
+    #hud-timer { left: 75%; top: 64px }
+}
+@media (max-width: 365px) {
+    .vitals small { display: none }
+    .crew-card.pilot-card { width: 17.45em }
+    .crew-card { width: 12.9em }
+    .pilot-card .crew-info { gap: .32em }
+    .pilot-card .crew-name b { font-size: 1em }
+    .bombs { font-size: 0 }
+    #hud-bombs { font-size: 10px }
+}
+/* Reserve space beside the radar and above the touch camera buttons. */
+@media (min-width: 860px) {
+    body.touch .hud-score { font-size: clamp(11px,1.15vw,12px) }
+    body.touch #hud-score { font-size: 1.64em }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+    body.touch #hud-timer {
+        left: auto; right: calc(var(--edge-r) + 99px); transform: none;
+        font-size: clamp(14px,4vw,18px); padding: .3em .53em;
+    }
+}

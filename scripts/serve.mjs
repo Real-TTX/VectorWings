@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const port = Number(process.argv[2] ?? 2789);
 const root = fileURLToPath(new URL('../src/VectorWings.Module/wwwroot/', import.meta.url));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-    '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain' };
+    '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain' };
 
 createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');

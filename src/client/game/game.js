@@ -13,7 +13,7 @@ import { TEAM } from '../render/models.js';
 import { PilotSim, FLAG } from './pilot.js';
 import { Cockpit } from '../render/cockpit.js';
 import { Bot, FORMATION } from './bots.js';
-import { SLOT_CREW, avatarOf } from '../hud.js';
+import { avatarOf } from '../hud.js';
 import { INTRO, BOSS_INTRO, PHASE_BREAK, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
 
 const BOLT_SPEED = 180, BOLT_LIFE = 1.05, SHOT_LIFE = 6, BOMB_SPEED = 90, BOMB_RADIUS = 24, ARENA_BOMB_RADIUS = 20;
@@ -240,7 +240,7 @@ export class Game {
             this.stage.flash = .4;
             if (!this.arena && p.info.lives <= 1 && !p.info.bot) this.hud.comm('mira', 'Wir haben dich verloren! Halt durch, wir schaffen das!', true);
         } else if (!this.arena && p.info.bot) {
-            this.hud.comm(SLOT_CREW[p.slot], 'Ich bin getroffen! Muss zur Reparatur!', true);
+            this.hud.comm(avatarOf(p.info, p.slot), 'Ich bin getroffen! Muss zur Reparatur!', true);
         }
     }
 
@@ -1312,11 +1312,10 @@ export class Game {
     updateHud(t, own) {
         if (!own) return;
         const info = own.info, sim = own.sim;
-        const crew = avatarOf(info, this.slot);
-        this.hud.pilot({ crew, lives: info.lives, shield: info.shield, max: info.maxShield, bombs: info.bombs, laser: info.laser, score: info.score, hits: info.hits,
-            meter: sim?.meter ?? 1, overheat: sim?.overheat, boosting: sim?.boosting, charge: sim?.charge ?? 0, arena: this.arena, mode: this.mode, cores: info.cores });
-        this.hud.wing([...this.pilots.values()].filter(p => p.slot !== this.slot).map(p => ({ slot: p.slot, crew: avatarOf(p.info, p.slot), name: p.info.name,
-            ratio: this.mode === 'Battle' ? p.info.cores / 3 : p.info.shield / p.info.maxShield, alive: p.alive, out: p.info.out })));
+        this.hud.updateComm(t);
+        this.hud.roster(this.pilots, own, t, this.mode);
+        this.hud.pilot({ lives: info.lives, bombs: info.bombs, laser: info.laser, score: info.score, hits: info.hits,
+            meter: sim?.meter ?? 1, overheat: sim?.overheat, boosting: sim?.boosting, charge: sim?.charge ?? 0 });
         // Boss bar
         if (this.boss && this.frame.boss && (this.phase === 'boss' || this.phase === 'bossIntro')) {
             const b = this.frame.boss;
@@ -1369,7 +1368,6 @@ export class Game {
             }
             this.hud.reticles(this.cockpit.visible ? far : near, far, lock, visible, this.cockpit.visible ? sim.charge : 0);
         } else this.hud.reticles({ visible: false }, {}, null, false);
-        this.hud.updateComm(t);
         this.audio.engine(own.alive && own.cur ? ((own.cur[6] & FLAG.BOOST) ? 1 : (own.cur[6] & FLAG.BRAKE) ? -1 : 0) : null);
     }
 
