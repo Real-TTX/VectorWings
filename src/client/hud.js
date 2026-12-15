@@ -154,8 +154,12 @@ export class Hud {
         $('touch-controls').inert = on;
     }
 
-    reticles(near, far, lock, visible) {
+    reticles(near, far, lock, visible, charge = 0) {
         const n = $('reticle-near'), f = $('reticle-far'), l = $('lock');
+        if (charge !== this.reticleCharge) {
+            this.reticleCharge = charge;
+            n.style.setProperty('--charge', Math.round(charge * 360) + 'deg');
+        }
         n.hidden = f.hidden = !visible || !near.visible;
         if (visible && near.visible) {
             n.style.transform = `translate(${near.x}px, ${near.y}px)`;

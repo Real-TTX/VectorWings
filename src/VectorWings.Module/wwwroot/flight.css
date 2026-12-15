@@ -318,6 +318,22 @@ body.clean #hud, body.clean #notice, body.clean #damage { display: none !importa
 .meter.boost i { background: linear-gradient(90deg, #ffb35c, #fff2a0) }
 .meter.hot i { background: #ff4a4a; animation: blink .25s infinite alternate }
 .meter.charge i { background: linear-gradient(90deg, #6aff6a, #d8ff8a) }
+/* The pilot's console carries these instruments. Keep radio clear of the glass. */
+#hud.cockpit :is(.meters, #radar) { display: none }
+#hud.cockpit .reticle.far::before { box-sizing: border-box }
+#hud.cockpit .reticle.near::before {
+    width: 52px; height: 52px; top: -26px; left: -26px; border: 0; clip-path: none; border-radius: 50%;
+    background: conic-gradient(#9affbc, #64fff1 var(--charge, 0deg), transparent 0);
+    mask: radial-gradient(circle closest-side, transparent 82%, #000 85% 96%, transparent);
+}
+#hud.cockpit #comm {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 26.5dvh;
+    margin: 0; width: max-content; max-width: min(57vw, 520px); padding: 5px 16px 5px 5px;
+}
+#hud.cockpit #comm .portrait { width: clamp(32px, 6dvh, 52px); height: auto; aspect-ratio: 1 }
+@media (orientation: portrait) {
+    #hud.cockpit #comm { max-width: 90vw; bottom: auto; top: 29dvh }
+}
 #radar { position: relative; width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle, #0f2a3acc 0 30%, #0b1a2ccc 31% 60%, #08121fcc 61%); box-shadow: inset 0 0 0 2px #5fd8ff55; margin-left: auto }
 #radar::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border: 7px solid transparent; border-bottom: 12px solid #fff; transform: translate(-50%, -75%) }
 #radar i { position: absolute; width: 9px; height: 9px; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 6px currentColor }

@@ -719,7 +719,8 @@ class App {
         this.nav.enabled = false;
         this.input.enabled = true;
         this.input.reset();
-        this.game = new Game(this, { frame, slot, send: report => this.send(report) });
+        this.game = new Game(this, { frame, slot, send: report => this.send(report),
+            previewCamera: params.has('preview') ? params.get('camera') : null });
     }
 
     send(report) {

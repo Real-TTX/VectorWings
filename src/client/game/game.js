@@ -33,7 +33,7 @@ function segmentDistance2(ax, ay, az, bx, by, bz, px, py, pz) {
 }
 
 export class Game {
-    constructor(app, { frame, slot, send }) {
+    constructor(app, { frame, slot, send, previewCamera }) {
         this.app = app;
         this.stage = app.stage;
         this.hud = app.hud;
@@ -77,7 +77,7 @@ export class Game {
         this.serverAt = performance.now();
         this.report = this.emptyReport();
         this.reportAt = 0;
-        this.cameraMode = localStorage.getItem('vectorwings.camera') === 'cockpit' ? 'cockpit' : 'chase';
+        this.cameraMode = (previewCamera ?? localStorage.getItem('vectorwings.camera')) === 'cockpit' ? 'cockpit' : 'chase';
         this.cam = { eye: new Vector3(), look: new Vector3(), roll: 0, init: false };
         this.radioDone = new Set();
         this.shake = 0;
@@ -1289,9 +1289,13 @@ export class Game {
         this.fov = (this.fov ?? 1) + (fov - (this.fov ?? 1)) * Math.min(1, dt * 4);
         this.stage.view(cam.eye, cam.look, cam.roll, this.fov);
         const inside = this.cameraMode === 'cockpit' && !!own?.alive && this.controllable();
-        this.cockpit.setVisible(inside);
-        if (inside && st) this.cockpit.update(st[5], st[4], t);
-        this.stage.setAberration(boosting ? 18 : 0);
+        if (inside !== this.cockpit.visible) {
+            this.cockpit.setVisible(inside);
+            this.hud.root.classList.toggle('cockpit', inside);
+        }
+        if (inside && st) this.cockpit.update(this, own, dt, t, sRail);
+        // Colour separation on the cockpit glass makes the digits unreadable.
+        this.stage.setAberration(boosting && !inside ? 18 : 0);
     }
 
     spectateState() {
@@ -1323,7 +1327,7 @@ export class Game {
             const left = Math.max(0, COUNTDOWN + BATTLE_TIME - t);
             this.hud.timer(this.phase === 'countdown' ? String(Math.ceil(COUNTDOWN - t)) : Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'));
             const me = own.cur;
-            if (me) {
+            if (me && !this.cockpit.visible) {
                 const h = me[3], c = Math.cos(h), s = Math.sin(h);
                 this.hud.radar([...this.pilots.values()].filter(p => p !== own && p.alive && p.cur).map(p => {
                     const dx = p.cur[0] - me[0], dz = p.cur[2] - me[2], scale = Math.max(160, Math.hypot(dx, dz));
@@ -1342,7 +1346,7 @@ export class Game {
             }
         } else this.hud.timer('');
         // Reticles
-        const visible = own.alive && sim && this.controllable() && this.cameraMode !== 'cockpit' || (own.alive && this.cameraMode === 'cockpit' && this.controllable());
+        const visible = own.alive && this.controllable();
         if (sim && own.cur) {
             const aim = sim.aim();
             let near, far;
@@ -1363,7 +1367,7 @@ export class Game {
                 else if (this.lockTarget.type === 'pilot') { const c = this.pilots.get(this.lockTarget.slot)?.cur; if (c) position = v2.set(c[0], c[1], c[2]); }
                 if (position) { const s = this.stage.project(position); if (s.visible) lock = s; }
             }
-            this.hud.reticles(near, far, lock, visible);
+            this.hud.reticles(this.cockpit.visible ? far : near, far, lock, visible, this.cockpit.visible ? sim.charge : 0);
         } else this.hud.reticles({ visible: false }, {}, null, false);
         this.hud.updateComm(t);
         this.audio.engine(own.alive && own.cur ? ((own.cur[6] & FLAG.BOOST) ? 1 : (own.cur[6] & FLAG.BRAKE) ? -1 : 0) : null);
@@ -1390,6 +1394,7 @@ export class Game {
         this.world.dispose();
         this.boss?.dispose();
         this.convoy?.dispose();
+        this.hud.root.classList.remove('cockpit');
         this.cockpit.dispose();
         for (const p of this.pilots.values()) p.view.dispose();
         this.enemyViews.dispose();

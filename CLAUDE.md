@@ -53,7 +53,8 @@ src/client               the browser part (bundled):
   overworld.js           the campaign map in space: planets, station, asteroids, one route in Levels.json mission order. Cleared chapters, grants and the first missing chapter are playable
   cinema/                Babylon.js crew, bridge, animated models and flight shots. script.js has a prologue at index 0 and film id + 1 after each successful mission.
                          The local timeline never blocks a room. Preview the library with ?preview=films or a specific film with ?preview=film&scene=0 through 7.
-  render/cockpit.js      the 3D cockpit of the cockpit camera
+  render/cockpit.js      cockpit camera, motion, warning lights and flight telemetry. Use ?preview=1&camera=cockpit for a temporary cockpit flight.
+                         canopy and dashboard share one mesh. Avionics and attitude paint the radar, flight and system displays into a single texture.
   ui/nav.js              console-style menu navigation (keys, gamepad, pointer) over [data-nav] items
   game/game.js           one match: clock sync, own/bot/remote ships, deterministic enemies + fire, shots, bolts, charged shots, bombs, pickups, boss, camera direction, reports
   game/pilot.js          flight model (rail + arena), barrel roll, tilt, loop/U-turn, boost/brake meter, weapons; game/bots.js wingmen and arena bots
