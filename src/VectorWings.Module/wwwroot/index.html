@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="cinema.css">
 <link rel="stylesheet" href="touch.css">
 <link rel="stylesheet" href="instruments.css">
+<link rel="stylesheet" href="navigation.css">
 <script type="module" src="vendor/flight-bundle.js"></script>
 </head>
 <body class="menu" data-screen="press">
@@ -68,19 +69,34 @@
     </section>
 
     <section class="screen" id="screen-main" hidden>
-        <div class="logo small"><h1><span>VECTOR</span><span>WINGS</span></h1></div>
+        <h1 class="wing-title"><img src="img/vector-wings.svg" alt="Vector Wings"></h1>
+        <button class="pilot-file" aria-label="Pilotenakte öffnen">
+            <i id="menu-pilot" class="portrait"></i>
+            <span><b id="menu-callsign"></b><small id="menu-ship"></small></span>
+        </button>
         <nav class="menu-list" aria-label="Hauptmenü">
-            <button class="slab" data-nav data-go="campaign" data-default data-info="Ein gefälschter Funkspruch. Sieben Welten. Führ die Staffel quer durchs System und bring den Konvoi nach Hause."><b>KAMPAGNE</b></button>
-            <button class="slab" data-nav data-go="Battle" data-info="Arena-Duell: Jedes Schiff trägt drei Schildkerne. Treffer und Bomben zerstören einen, ein Boost-Rammstoß von hinten klaut ihn."><b>KERNJAGD</b></button>
-            <button class="slab" data-nav data-go="Timed" data-info="Drei Minuten Allrange-Gefecht. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><b>TREFFER AUF ZEIT</b></button>
-            <button class="slab" data-nav data-go="multi" id="menu-multi" data-info="Offene Staffeln beitreten oder einen Raumcode eingeben."><b>MULTIPLAYER</b></button>
-            <button class="slab" data-nav data-go="profile" data-info="Rufname, Avatar und Startflugzeug deines Piloten."><b>PILOTENAKTE</b></button>
-            <button class="slab" data-nav data-go="hangar" data-info="Wähle dein Schiff: Lanze, Sperber oder Bastion."><b>HANGAR</b></button>
-            <button class="slab" data-nav data-go="options" data-info="Lautstärke, Steuerung, Kamera und Grafik."><b>OPTIONEN</b></button>
-            <button class="slab" data-nav data-go="help" data-info="Alle Tasten für Tastatur, Gamepad und Touch."><b>STEUERUNG</b></button>
-            <button class="slab" data-nav data-go="pilot" id="menu-server" hidden data-info="MatGame-Server wählen oder offline spielen."><b>SERVER</b></button>
+            <button class="deck-choice" data-nav data-go="campaign" data-default data-info="Ein gefälschter Funkspruch. Sieben Welten. Führ die Staffel quer durchs System und bring den Konvoi nach Hause."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 3 12 21 10 13 3 10Z M10 13 20 3 M4 16 1.8 18.2 M7 18 4 21"/></svg><b>KAMPAGNE</b></button>
+            <button class="deck-choice" data-nav data-go="Battle" data-info="Jedes Schiff startet mit drei Kernen. Ramm deine Gegner von hinten mit Boost, um ihnen einen Kern zu stehlen."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 6 3.5v7L12 16l-6-3.5v-7z M6 5.5l6 3.3 6-3.3 M12 9v7 M3 11v4l9 5 9-5v-4"/></svg><b>KERNJAGD</b></button>
+            <button class="deck-choice" data-nav data-go="Timed" data-info="Drei Minuten Allrange-Gefecht. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 2h6 M12 5V2 M18 7l2-2 M12 8v5l-3 2 M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg><b>TREFFER AUF ZEIT</b></button>
+            <button class="deck-choice" data-nav data-go="multi" id="menu-multi" data-info="Offene Staffeln beitreten oder einen Raumcode eingeben."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 6 14l6-3 6 3z M6.5 10 1 20l6-3 2 .8 M17.5 10 23 20l-6-3-2 .8"/></svg><b>MULTIPLAYER</b></button>
+            <button class="deck-choice" data-nav data-go="profile" data-info="Rufname, Avatar und Startflugzeug deines Piloten."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 20v-1c0-6 16-6 16 0v1Z"/></svg><b>PILOTENAKTE</b></button>
+            <button class="deck-choice" data-nav data-go="hangar" data-info="Wähle zwischen Lanze, Sperber und Bastion."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 19V9l10-6 10 6v10 M5 18l7-7 7 7-7-2Z M12 16v4"/></svg><b>HANGAR</b></button>
+            <button class="deck-choice" data-nav data-go="options" data-info="Lautstärke, Steuerung, Kamera und Grafik."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10 M11 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M17 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M11 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg><b>OPTIONEN</b></button>
+            <button class="deck-choice" data-nav data-go="help" data-info="Alle Tasten für Tastatur, Gamepad und Touch."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6c-3-2-5 1-6 8s2 7 6 2h8c4 5 7 5 6-2s-3-10-6-8Z M6 11h4m-2-2v4 M15 12h.2 M18 10h.2"/></svg><b>STEUERUNG</b></button>
+            <button class="deck-choice" data-nav data-go="pilot" id="menu-server" hidden data-info="MatGame-Server wählen oder offline spielen."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v7H3z M3 14h18v7H3z M7 6.5h2 M7 17.5h2"/></svg><b>SERVER</b></button>
         </nav>
-        <div class="frame info"><p id="menu-info"></p><p class="stats" id="progress"></p></div>
+        <aside class="deck-info">
+            <div class="deck-copy">
+                <small id="menu-detail"></small>
+                <h2 id="menu-heading"></h2>
+                <p id="menu-info"></p>
+            </div>
+            <div id="progress">
+                <span id="menu-track" role="img"></span>
+                <span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 2h5l4 7m7-7h-5l-3 5 M18 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z M12 13v4m-2-2h4"/></svg>Medaillen <b id="menu-medals"></b></span>
+                <span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h10v5c0 8-10 8-10 0Z M6 5H3c0 3 1 6 5 6m10-6h3c0 3-1 6-5 6m-4 4v5m-4 0h8"/></svg>Bestwert <b id="menu-best"></b></span>
+            </div>
+        </aside>
     </section>
 
     <section class="screen" id="screen-multi" hidden>
@@ -103,15 +119,15 @@
             <span class="sub" id="map-world"></span>
             <span class="title">DAS FALSCHE SIGNAL</span>
         </header>
-        <div class="map-links"><button class="map-back" data-go="films">▶ FILME</button><button class="map-back" data-go="main">‹ MENÜ</button></div>
+        <div class="map-links"><button class="map-back" data-go="films"><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M7 5l3 4m4-4 3 4M3 9h18m-10 4 3 1.5-3 1.5z"/></svg>FILME</button><button class="map-back" data-go="main"><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H4m7-7-7 7 7 7"/></svg>MENÜ</button></div>
         <div id="map-badges"></div>
-        <div class="map-banner frame">
+        <div class="map-banner">
             <div class="map-photo"><img id="mission-photo" alt=""><span id="mission-index"></span></div>
             <div class="map-text">
-                <h3 id="mission-name"></h3>
+                <div class="mission-title"><h3 id="mission-name"></h3><span id="mission-state"></span></div>
                 <p class="sub" id="mission-sub"></p>
                 <p id="mission-brief"></p>
-                <p class="facts"><span>BOSS <b id="mission-boss"></b></span><span>BESTWERT <b id="mission-best">–</b></span><span>MEDAILLE <b id="mission-medal"></b></span></p>
+                <p class="facts"><span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6 1 3l2 9 4 3 1 4 4 2 4-2 1-4 4-3 2-9-3 3-4 2-4-4-4 4Z M8 12l2 2m4 0 2-2"/></svg><b id="mission-boss"></b></span><span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h10v5c0 8-10 8-10 0Z M6 5H3c0 3 1 6 5 6m10-6h3c0 3-1 6-5 6m-4 4v5m-4 0h8"/></svg><b id="mission-best">–</b></span><span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 2h5l4 7m7-7h-5l-3 5 M18 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z M12 13v4m-2-2h4"/></svg><b id="mission-medal"></b></span></p>
             </div>
             <div class="map-actions">
                 <div class="chapter-controls">
@@ -119,7 +135,7 @@
                     <span id="chapter-state"></span>
                     <button id="next" aria-label="Nächstes Kapitel">›</button>
                 </div>
-                <button class="slab primary" id="create" data-nav data-default>STARTEN</button>
+                <button class="launch-button" id="create" data-nav data-default>STARTEN</button>
                 <label class="toggle" id="bots-label"><input id="bots" type="checkbox" checked data-nav> CREW FLIEGT MIT</label>
             </div>
         </div>

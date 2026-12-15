@@ -6,6 +6,10 @@ import { Rail } from './rail.js';
 import { Level, LEVELS } from './level.js';
 import { ShipView } from './render/actors.js';
 
+// Show all three silhouettes. The widest wings need the farther station
+// when the player is flying one of the more compact ships.
+const FORMATIONS = [[0, 1, 2], [1, 2, 0], [2, 1, 0]];
+
 export class MenuScene {
     constructor(stage, key = 'river') {
         this.stage = stage;
@@ -14,8 +18,11 @@ export class MenuScene {
         this.rail = new Rail(def.curve, 34);
         this.level = new Level({ ...def, props: def.props.filter(p => p[1] !== 'harbour') });
         this.world = createWorld(def.key, stage, { rail: this.rail, level: { ...this.level, grounds: [] }, field: LEVELS.arena });
-        this.t = 40 + Math.random() * 30;
-        this.ships = [0, 1, 2].map(design => new ShipView(stage, design, design, { shadow: true }));
+        // Start on the approach to a sandstone arch, with clear water below.
+        const arch = this.level.props.find(p => p.kind === 'arch');
+        this.t = arch ? (arch.s - 145) / this.rail.speed : 40;
+        this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this.ships = FORMATIONS[0].map((design, slot) => new ShipView(stage, design, slot));
         this.hangar = null;
         this.shipDesign = 0;
         for (let i = 0; i < 40; i++) this.world.update(this.rail.speed * this.t - 30);
@@ -34,13 +41,24 @@ export class MenuScene {
         for (const ship of this.ships) ship.setVisible(false);
     }
 
-    showFlight() {
-        this.mode = 'flight';
+    showFlight(design = null) {
+        this.mode = design == null ? 'flight' : 'formation';
+        if (design != null && this.ships[0].design !== design) {
+            FORMATIONS[design].forEach((model, slot) => {
+                if (this.ships[slot].design === model) return;
+                this.ships[slot].dispose();
+                this.ships[slot] = new ShipView(this.stage, model, slot);
+            });
+        }
         this.hangar?.setVisible(false);
         for (const ship of this.ships) ship.setVisible(true);
     }
 
     tick(dt) {
+        if (this.mode === 'formation') {
+            this.formation(this.reducedMotion.matches ? 0 : dt);
+            return;
+        }
         this.t += dt;
         const t = this.t, rail = this.rail;
         const s = rail.speed * t;
@@ -68,7 +86,55 @@ export class MenuScene {
             roll = Math.sin(t * .07) * .04;
         }
         this.stage.view(eye, look, roll, 1);
-        this.world.update(s - 30);
+        this.world.update(s - 30, t);
+    }
+
+    // Keep the near ship framed beside the main menu throughout the banking
+    // turn. The pilots ahead have their own spacing, altitude and boost cycles.
+    formation(dt) {
+        this.t += dt;
+        const t = this.t, rail = this.rail, s = rail.speed * t;
+        // Same breakpoint as the two-column controls in navigation.css.
+        const aspect = innerWidth / Math.max(1, innerHeight), portrait = aspect <= 1.1;
+        const sweep = .43 * t - 2.45, climb = .62 * t + .3;
+        const turn = Math.sin(sweep), lift = Math.sin(climb);
+        const leader = rail.toWorld(s, turn * 3.2, 10.1 + lift * 1.7);
+        const bank = turn * .29 + Math.cos(.91 * t - .8) * .069;
+        const thrust = .13 + .65 * Math.max(0, Math.cos(t * .81)) ** 6;
+        this.ships[0].place(leader, rail.heading(s) + Math.cos(sweep) * .04,
+            -Math.cos(climb) * .031, bank, 0, thrust);
+
+        // Field of view is fixed on the short side. Offset the lens along its
+        // local axes to compose the portrait and landscape shots independently.
+        const depth = 11.6 + Math.sin(t * .36) * .64;
+        const width = portrait ? 11.5 + aspect * 6.7 : Math.max(21.3, aspect * 12.7);
+        const height = width / aspect;
+        const fov = 2 * Math.atan(Math.min(width, height) / (2 * depth));
+        const yaw = rail.heading(s) + (portrait ? .099 : .035) + Math.sin(t * .27 - .4) * .092;
+        const pitch = .208 + Math.sin(t * .49) * .055 + (portrait ? Math.atan(.19 * height / depth) : 0);
+        const roll = .075 * bank;
+        const rotation = Quaternion.RotationYawPitchRoll(yaw, pitch, roll);
+        const offset = (x, y, d) => new Vector3((x - .5) * width * d / depth, (.5 - y) * height * d / depth, d)
+            .applyRotationQuaternionInPlace(rotation);
+        const xFocus = (portrait ? .532 : .668) + turn * .012;
+        const yFocus = portrait ? .31 - .008 * lift : .463 - .014 * lift;
+        const eye = leader.subtract(offset(xFocus, yFocus, depth));
+        this.stage.view(eye, eye.add(offset(.5, .5, depth)), roll, fov);
+
+        // A wider lens brings the wingmen closer to the camera so the
+        // formation keeps inside the river banks even on ultra-wide displays.
+        for (const side of [-1, 1]) {
+            const phase = t * .58 + side * 1.8;
+            const d = depth + (14 + side * 3.5 + 2.8 * Math.cos(phase)) * Math.min(1, 21.3 / width);
+            const x = (portrait ? .515 + side * .305 : .692 + side * .164 * Math.min(1, 32 / width)) + Math.cos(phase * .73) * .018;
+            const y = portrait ? (side < 0 ? .231 : .21) + .011 * Math.sin(phase) - side * bank * .061
+                : (side < 0 ? .248 : .282) + Math.sin(phase * 1.17) * .02 - side * bank * .054;
+            const p = eye.add(offset(x, y, d));
+            const thrust = .18 + .62 * Math.max(0, -Math.sin(phase)) ** 4;
+            this.ships[side < 0 ? 1 : 2].place(p, rail.heading(s + d - depth) - Math.sin(phase * .73) * .036,
+                Math.cos(phase * 1.17) * .041, Math.sin(phase) * .4 + bank * .34, 0, thrust);
+        }
+        this.world.update(s - 30, t);
     }
 
     dispose() {
@@ -77,5 +143,3 @@ export class MenuScene {
         this.hangar?.dispose();
     }
 }
-
-void Quaternion;

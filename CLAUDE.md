@@ -20,7 +20,7 @@ admin `/Admin/VectorWings`), as its own image (port 2776), and in the Windows ap
 - `node --test tests/client/*.test.mjs` checks mobile controls, pilot animation and engine placement, enemy poses, pooled models, streamed terrain, arena arches, planet layers and all campaign bosses. The boss tests run Babylon's NullEngine through intros, phase changes and defeat.
 - The HUD reuses the cinematic pilot rigs. After editing a face, run `node scripts/portraits.mjs mira` (omit the name for all eight) and commit the generated `img/crew/*-hud.webp` sheets. This optional step needs `npm install --prefix artifacts --no-save playwright-core` and Playwright's Chromium headless shell. The regular build uses the checked-in sheets. The client tests cover the atlas dimensions, expressions, shields and arena cores.
 - Previews without a server: `node scripts/serve.mjs` → `http://localhost:2789/vectorwings/?preview=1&mission=0&t=20&god`
-  (`mode=Battle|Timed`, `ship=0..2`, `bots=0`, `clean` hides the HUD, `weak` = boss with 8 % HP, `quality=low|medium|high`; `preview=menu|map|hangar|options` opens a screen, `locked` keeps the map locks). The preview uses
+  (`mode=Battle|Timed`, `ship=0..2`, `bots=0`, `clean` hides the HUD, `weak` = boss with 8 % HP, `quality=low|medium|high`; `preview=main|map|hangar|options` opens a screen, `preview=menu` starts at the title, `locked` keeps the map locks). The preview uses
   `src/client/net/loopback.js`, a JS copy of the room rules – keep it in step with `Room.cs`.
 - Local stack: `docker compose -f compose.local.yml up -d --build` → http://localhost:2776/vectorwings/. Client-only changes:
   `npm run build && sh artifacts/deploy-client.sh` copies the bundle into the running container (artifacts/ is git-ignored).
@@ -51,7 +51,9 @@ src/VectorWings.Local    VectorWingsLocal (ILocalGame: the room offline, flight-
 src/VectorWings.App      the Windows app (MatGame.Shell + embedded wwwroot + VectorWingsLocal)
 src/client               the browser part (bundled):
   main.js                app: game menus (press start, pilot, main, multiplayer, map, hangar, lobby, options, help), MatGame connection, lobby, result tally, previews
-  overworld.js           the campaign map in space: planets, station, asteroids, one route in Levels.json mission order. Cleared chapters, grants and the first missing chapter are playable
+  ui/flight-menu.js       main menu pilot and chapter panel, menu-scene.js frames the selected ship and both wingmen
+  overworld.js           one flight path in Levels.json order, chapter selection by keyboard, pad, tap and swipe. Cleared chapters, grants and the first missing chapter are playable
+  render/planets.js      seven rotating worlds with local weather, orbital traffic, satellites and independent shadows. The globe, atmosphere and orbital layers scale together on selection.
   cinema/                Babylon.js crew, bridge, animated models and flight shots. script.js has a prologue at index 0 and film id + 1 after each successful mission.
                          The local timeline never blocks a room. Preview the library with ?preview=films or a specific film with ?preview=film&scene=0 through 7.
   render/cockpit.js      cockpit camera, motion, warning lights and flight telemetry. Use ?preview=1&camera=cockpit for a temporary cockpit flight.
@@ -68,7 +70,7 @@ src/client               the browser part (bundled):
   bosses/                base (parts, armour, scheduling), finish (paint, edge lighting, hit and damage feedback), carapace (bevels and rings), signal (shared phase cues),
                          warden and river-armor (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
   convoy.js (evacuation ferries), hud.js, crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
-src/VectorWings.Module/wwwroot   index.html, flight.css, instruments.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
+src/VectorWings.Module/wwwroot   index.html, flight.css, navigation.css (formation and campaign chart), instruments.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```

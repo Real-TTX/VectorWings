@@ -34,8 +34,6 @@
 }
 #film-title b { transform: skewX(-9deg) }
 #film-sub { font-size: .29em; color: #ffcb82 }
-.map-links { position: absolute; right: 4vw; top: 4vh; display: flex; gap: .5em }
-.map-links .map-back { position: static }
 #prompts kbd.pad.x { background: #187cf0 }
 #screen-films { background: linear-gradient(125deg,#070e23f5,#080b22dd) }
 .library { position: relative; margin: auto; width: min(94vw,1320px) }
@@ -54,8 +52,6 @@
 #film-list small { font-size: .58em }
 body[data-screen=result] #result { background: linear-gradient(#060d22a1,#050817b0), url(img/nebula.jpg) center/cover }
 @media (max-width: 800px) {
-    .map-links { top: 12px; right: 3vw; gap: 4px }
-    .map-links .map-back { padding-inline: 8px; font-size: .68rem }
     #film-list { grid-template-columns: repeat(2,1fr) }
     #film-list button { aspect-ratio: 1.5; padding: .63em }
 }
@@ -66,17 +62,9 @@ body[data-screen=result] #result { background: linear-gradient(#060d22a1,#050817
     #film-sub { font-size: .38em }
 }
 @media (max-width: 445px) {
-    .map-head .title { font-size: clamp(.74rem,3.45vw,.95rem) }
-    .map-head .sub { font-size: min(.6rem,2.38vw); letter-spacing: .12em }
-    .map-links .map-back { padding-inline: 6px; letter-spacing: .04em }
     #film-list button { aspect-ratio: 1.26 }
 }
-@media (max-height: 520px) and (orientation: landscape) and (max-width: 700px) {
-    .map-head .sub { display: none }
-}
 @media (max-height: 520px) and (orientation: landscape) {
-    .map-links { top: 4px }
-    .map-head .title { font-size: .82rem }
     #film-list { grid-template-columns: repeat(4,1fr); gap: 7px }
     #film-list button { aspect-ratio: 1.55; padding: .55em; font-size: .79rem }
     .library .title { font-size: 1.15rem; margin-bottom: 12px }

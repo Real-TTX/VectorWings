@@ -14,6 +14,7 @@ import { Overworld } from './overworld.js';
 import { FILMS } from './cinema/script.js';
 import { Movie } from './cinema/movie.js';
 import { Nav } from './ui/nav.js';
+import { FlightMenu } from './ui/flight-menu.js';
 import { LEVELS } from './level.js';
 import { LoopbackRoom } from './net/loopback.js';
 import './worlds/all.js';
@@ -44,6 +45,7 @@ class App {
         this.stage = new Stage($('flight'), { quality });
         this.fx = new Effects(this.stage);
         this.hud = new Hud();
+        this.flightMenu = new FlightMenu();
         this.input = new Input();
         this.audio = new Audio();
         this.nav = new Nav({ sound: kind => this.audio.play(kind === 'move' ? 'click' : kind === 'back' ? 'empty' : 'select', kind === 'move' ? .6 : 1) });
@@ -91,7 +93,10 @@ class App {
         if (this.game) this.game.tick(dt);
         else if (this.film) {
             if (this.film.tick(Math.min(.15, elapsed))) this.finishFilm();
-        } else this.backdrop?.tick(dt);
+        } else {
+            this.backdrop?.tick(dt);
+            if (this.screen === 'main') this.flightMenu.tick(now / 1000);
+        }
         if (!this.game || !$('pause').hidden || !$('result').hidden) this.nav.poll(dt);
         this.fx.update(dt);
         this.stage.update(dt);
@@ -140,7 +145,7 @@ class App {
         }
         if (this.backdrop instanceof MenuScene) {
             if (kind === 'hangar' || kind === 'profile') this.backdrop.showHangar(this.ship, this.slot >= 0 ? this.slot : 0);
-            else this.backdrop.showFlight();
+            else this.backdrop.showFlight(this.screen === 'main' ? this.ship : null);
         }
     }
 
@@ -229,7 +234,7 @@ class App {
             this.ship = this.profile.ship;
         }
         this.needsProfile = !progress.pilot && !params.has('preview');
-        $('progress').textContent = `${this.cleared.size}/${chapters.length} KAPITEL · ${(progress.medals?.length ?? 0)} MEDAILLEN · BESTWERT ${progress.bestScore.toLocaleString('de-DE')}`;
+        if (this.screen === 'main') this.flightMenu.show(this);
         if (this.backdrop instanceof Overworld) {
             this.backdrop.stale = true;
             if (this.screen === 'map') this.go('map');
@@ -305,7 +310,10 @@ class App {
         const section = $('screen-' + screen);
         const handlers = { back: () => this.back(screen) };
         if (screen === 'press') handlers.back = null;
-        if (screen === 'main') handlers.focus = item => { $('menu-info').textContent = item.dataset.info ?? ''; };
+        if (screen === 'main') {
+            this.flightMenu.show(this);
+            handlers.focus = item => this.flightMenu.focus(item);
+        }
         if (screen === 'map') {
             handlers.move = (dx, dy) => {
                 if (!(this.backdrop instanceof Overworld)) return true;
@@ -363,7 +371,10 @@ class App {
             if (pad) return `<kbd class="pad ${key}">${key.toUpperCase()}</kbd>`;
             return `<kbd>${{ a: 'ENTER', b: 'ESC', y: 'T', x: 'X' }[key]}</kbd>`;
         };
-        $('prompts').innerHTML = (PROMPTS[this.screen] ?? []).map(([key, label]) => `<span>${glyph(key)}${label}</span>`).join('');
+        const locked = this.screen === 'map' && !this.unlocked().includes(this.mission);
+        $('prompts').innerHTML = (PROMPTS[this.screen] ?? [])
+            .filter(([key]) => this.screen !== 'map' || key !== 'y' || !$('bots-label').hidden)
+            .map(([key, label]) => `<span>${glyph(key)}${locked && key === 'a' ? 'ZUM EINSATZ' : label}</span>`).join('');
     }
 
     bind() {
@@ -386,6 +397,7 @@ class App {
             else this.go(go);
         });
         $('press').onclick = () => { this.audio.unlock(); this.audio.play('go'); this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main'); };
+        document.querySelector('.pilot-file').onclick = () => this.go('profile');
         $('profile-save').onclick = () => this.task(() => this.saveProfile());
         $('profile-name').oninput = () => this.renderDraft();
         $('ship-prev').onclick = () => { this.ship = (this.ship + SHIPS.length - 1) % SHIPS.length; this.showShip(); };
@@ -405,6 +417,31 @@ class App {
         $('create').onclick = () => this.task(() => this.create('Campaign'));
         $('previous').onclick = () => this.backdrop.go(this.mission - 1);
         $('next').onclick = () => this.backdrop.go(this.mission + 1);
+        const chart = $('map-badges');
+        let drag, handled = false;
+        chart.addEventListener('pointerdown', e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            handled = false;
+            drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        });
+        chart.addEventListener('pointercancel', () => { drag = null; });
+        // A browser can omit the first synthesized click after a swipe.
+        // Handle touch taps on release, then ignore only the matching click.
+        chart.addEventListener('click', e => {
+            if (handled && e.detail !== 0) e.stopPropagation();
+        }, true);
+        chart.addEventListener('pointerup', e => {
+            if (drag?.id !== e.pointerId) return;
+            const dx = drag.x - e.clientX, dy = drag.y - e.clientY;
+            drag = null;
+            if (Math.abs(dx) >= Math.max(34, 1.4 * Math.abs(dy))) {
+                handled = true;
+                this.backdrop.go(this.mission + Math.sign(dx));
+            } else if (e.pointerType === 'touch') {
+                handled = true;
+                if (Math.hypot(dx, dy) < 16) e.target.closest('button')?.click();
+            }
+        });
         $('launch').onclick = () => this.task(async () => { this.audio.unlock(); this.showSeat(await this.transport.invoke('Start')); });
         $('lobby-leave').onclick = () => this.task(() => this.leave());
         $('quit').onclick = () => this.task(() => this.leave());
@@ -466,8 +503,10 @@ class App {
         const medals = new Set(this.progress?.medals ?? []), open = new Set(this.unlocked());
         $('map-badges').replaceChildren(...chapters.map((m, i) => {
             const badge = document.createElement('button');
-            badge.innerHTML = `<span>${medals.has(i) ? '★' : this.cleared.has(i) ? '✓' : chapterNumber(i)}</span> ${m.world}`;
+            badge.innerHTML = `<i class="orbit-frame" aria-hidden="true"></i>
+                <span class="world-name"><b>${medals.has(i) ? '★' : this.cleared.has(i) ? '✓' : chapterNumber(i)}</b> ${m.world}</span>`;
             badge.title = m.name + (open.has(i) ? '' : ' · Gesperrt');
+            badge.setAttribute('aria-label', m.world + ' · ' + badge.title);
             badge.className = !open.has(i) ? 'locked' : medals.has(i) ? 'medal' : this.cleared.has(i) ? 'done' : '';
             badge.onclick = () => {
                 if (this.mission === i && open.has(i)) void this.task(() => this.create('Campaign'));
@@ -481,15 +520,44 @@ class App {
         const spots = this.backdrop.badges();
         [...$('map-badges').children].forEach((badge, i) => {
             const s = spots[i];
-            badge.hidden = !s.visible || s.x < -25 || s.x > innerWidth + 25;
-            badge.style.transform = `translate(${s.x}px,${s.y}px)`;
+            const outside = !s.visible || s.x < -s.radius || s.x > innerWidth + s.radius;
+            if (badge.hidden !== outside) badge.hidden = outside;
+            if (outside) return;
+            const position = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0)`;
+            const size = Math.round(s.radius * 2);
+            if (badge.position !== position || badge.viewportWidth !== innerWidth) {
+                badge.viewportWidth = innerWidth;
+                badge.style.transform = badge.position = position;
+                // Leave a partial neighbouring world in sight, but never half a word.
+                const margin = innerHeight <= 520 ? 43 : 56;
+                const x = Math.max(margin, Math.min(innerWidth - margin, s.x));
+                const label = badge.lastElementChild;
+                label.hidden = s.x < 6 || s.x > innerWidth - 6;
+                label.style.left = x === s.x ? '' : `calc(50% + ${(x - s.x).toFixed(1)}px)`;
+            }
+            if (badge.diameter !== size) {
+                badge.style.setProperty('--diameter', size + 'px');
+                badge.diameter = size;
+            }
         });
     }
 
     selectMission(index) {
         this.mission = index;
         const m = chapters[index], open = this.unlocked().includes(index), next = this.nextChapter();
-        [...$('map-badges').children].forEach((badge, i) => badge.classList.toggle('current', i === index));
+        [...$('map-badges').children].forEach((badge, i) => {
+            badge.classList.toggle('current', i === index);
+            badge.setAttribute('aria-pressed', String(i === index));
+        });
+        const banner = document.querySelector('.map-banner');
+        banner.classList.toggle('locked', !open);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            for (const el of banner.querySelectorAll('.map-text,.map-photo img')) {
+                el.getAnimations().forEach(a => a.cancel());
+                el.animate([{ opacity: .35, transform: 'translateX(-1em)' }, { opacity: 1, transform: 'none' }],
+                    { duration: 300, easing: 'ease-out' });
+            }
+        }
         $('previous').disabled = index === 0;
         $('next').disabled = index === chapters.length - 1;
         $('mission-index').textContent = chapterNumber(index);
@@ -498,12 +566,14 @@ class App {
         $('mission-sub').textContent = m.subtitle;
         $('mission-brief').textContent = open ? m.brief : `Schließe zuerst Kapitel ${chapterNumber(next)} „${chapters[next].name}“ ab. Folge der Spur bis ${m.world}, um diesen Einsatz freizuschalten.`;
         $('mission-boss').textContent = open ? m.boss.toUpperCase() : '???';
-        $('map-world').textContent = `KAMPAGNE  /  KAPITEL ${chapterNumber(index)} VON ${chapters.length}`;
-        $('chapter-state').textContent = !open ? 'GESPERRT' : this.cleared.has(index) ? 'GESCHAFFT' : m.world.toUpperCase();
+        $('map-world').textContent = `Kampagne  /  Kapitel ${chapterNumber(index)} von ${chapters.length}`;
+        $('chapter-state').textContent = m.world.toUpperCase();
+        $('mission-state').textContent = !open ? 'Gesperrt' : this.cleared.has(index) ? 'Geschafft' : '';
         $('mission-best').textContent = this.progress?.best?.[index]?.toLocaleString('de-DE') || '–';
         $('mission-medal').textContent = (this.progress?.medals ?? []).includes(index) ? 'ERFLOGEN' : `AB ${m.medal} TREFFERN`;
         $('create').textContent = !open ? 'ZU KAPITEL ' + chapterNumber(next) : this.transport && this.transport.mode !== 'offline' ? 'LOBBY ÖFFNEN' : 'STARTEN';
         $('bots-label').hidden = !open || this.transport?.mode === 'offline';
+        this.prompts();
     }
 
     pause(on) {
@@ -632,7 +702,10 @@ class App {
             this.backdrop.go(this.nextChapter());
             return;
         }
-        if (params.has('preview') && !this.transport) { this.preview(mode, this.mission); return; }
+        if (params.has('preview') && !this.transport) {
+            this.preview(mode, this.mission, mode !== 'Campaign' || $('bots').checked);
+            return;
+        }
         if (!this.transport) throw new Error('Noch keine Verbindung zu MatGame.');
         const p = this.pilot();
         const seat = await this.transport.invoke('Create', mode, this.mission, $('bots').checked || this.transport.mode === 'offline' || mode !== 'Campaign', this.ship, avatarOf(p), p.callsign);
@@ -804,9 +877,9 @@ class App {
 
     // ─── Preview without a host (?preview) ──────────────────────────────────────────
 
-    preview(mode = params.get('mode') ?? 'Campaign', mission = this.mission) {
+    preview(mode = params.get('mode') ?? 'Campaign', mission = this.mission, bots = params.get('bots') !== '0') {
         const pilot = this.pilot();
-        const room = this.room = new LoopbackRoom({ mode, mission, name: pilot.callsign, avatar: avatarOf(pilot), ship: Number(params.get('ship') ?? this.ship), bots: params.get('bots') !== '0' });
+        const room = this.room = new LoopbackRoom({ mode, mission, name: pilot.callsign, avatar: avatarOf(pilot), ship: Number(params.get('ship') ?? this.ship), bots });
         if (params.has('t')) room.time = Number(params.get('t'));
         if (params.has('god')) room.pilots[0].maxShield = room.pilots[0].shield = 9999;
         if (params.has('clean')) document.body.classList.add('clean');

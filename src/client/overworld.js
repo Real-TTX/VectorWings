@@ -4,7 +4,7 @@ import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
-import { Geo, rng, shade } from './render/kit.js';
+import { Geo, rng } from './render/kit.js';
 import { planetaryChart } from './render/planets.js';
 import { ShipView } from './render/actors.js';
 import { THEMES } from './worlds/themes.js';
@@ -26,8 +26,8 @@ const spacing = 54;
 const NODES = LEVELS.missions.map(({ key, id, seed }) => {
     const radius = { river: 17, desert: 13, orbit: 11, city: 15, frost: 15, tempest: 16, caldera: 17 }[key];
     const center = new Vector3((id - (LEVELS.missions.length - 1) / 2) * spacing, Math.sin(id * 1.65 - .8) * 14, 0);
-    return { center, radius, look: key, seed, pad: center.add(new Vector3(0, radius + 5, 0)),
-        label: center.subtract(new Vector3(0, radius + (key === 'city' || key === 'caldera' ? 6.7 : 5), 0)) };
+    const zoom = { river: 1.32, desert: 1.38, orbit: 1.48, city: 1.34, frost: 1.34, tempest: 1.31, caldera: 1.27 }[key];
+    return { center, radius, zoom, look: key, seed, pad: center.add(new Vector3(0, radius * zoom + 8.5, 0)) };
 });
 
 function pathPoint(location) {
@@ -103,9 +103,13 @@ export class Overworld {
         if (this.glowMesh) stage.addGlow(this.glowMesh);
         this.buildRoutes();
         this.ship = new ShipView(stage, design, slot, { shadow: false });
-        this.ship.root.scaling.setAll(3.1);
+        this.ship.root.scaling.setAll(3.9);
         this.index = NODES[selected] ? selected : 0;
         this.location = this.index;
+        this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
+        this.scales = NODES.map((node, i) => i === this.index ? node.zoom : .94);
+        this.scales.forEach((s, i) => this.chart.focus(i, s));
+        this.bank = this.pitch = 0;
         this.resize = new ResizeObserver(() => {
             this.areaHeight = viewport.clientHeight;
             this.areaTop = viewport.offsetTop;
@@ -117,96 +121,138 @@ export class Overworld {
         this.heading = .98;
     }
 
+    // A single flight lane connects every world in chapter order. Travelling
+    // lights mark the open part. The still, dim dashes lead to locked chapters.
     buildRoutes() {
-        const open = new Geo({ vary: 0 }), closed = new Geo({ vary: 0 }), pads = new Geo({ vary: .03, seed: 4 });
+        const lanes = new Geo({ vary: 0 });
+        const beacons = new Geo({ vary: 0 });
+        const light = new Geo({ vary: 0 });
         let continuous = true;
+        this.hops = [];
         for (let i = 1; i < NODES.length; i++) {
             continuous = continuous && this.unlocked.has(i);
-            for (let k = 1; k < 13; k++) {
-                const p = pathPoint(i - 1 + k / 13);
-                (continuous ? open : closed).ico(p.x, p.y, p.z, continuous ? .78 : .55, continuous ? '#ffe199' : '#bad6ff');
+            if (continuous) this.hops.push(i - 1);
+            for (let k = 1; k < 18; k++) {
+                const u = i - 1 + k / 18;
+                const p = pathPoint(u), q = pathPoint(u + (continuous ? .044 : .027));
+                const w = continuous ? .34 : .25;
+                lanes.quad([p.x,p.y-w,p.z],[p.x,p.y+w,p.z],[q.x,q.y+w,q.z],[q.x,q.y-w,q.z],
+                    continuous ? '#ffb755' : '#6689c1', [p.x,p.y,p.z+1]);
             }
         }
-        NODES.forEach((node, i) => {
-            const p = node.pad, done = this.cleared.has(i), reachable = this.unlocked.has(i);
-            const color = !reachable ? '#5a6274' : this.medals.has(i) ? '#ffd34a' : done ? '#3d8bff' : '#ff6a3a';
-            for (let k = 0; k < 6; k++) {
-                const a0 = k / 6 * Math.PI * 2, a1 = (k + 1) / 6 * Math.PI * 2;
-                const q = (a, d) => [p.x + Math.cos(a) * d, p.y, p.z + Math.sin(a) * d];
-                pads.quad(q(a0, 3.2), q(a1, 3.2), q(a1, 4.4), q(a0, 4.4), color, [p.x, p.y - 5, p.z]);
-                pads.quad(q(a0, 3.2), q(a1, 3.2), q(a1, 4.4), q(a0, 4.4), shade(color, .6), [p.x, p.y + 5, p.z]);
+        NODES.forEach(({pad: p}, i) => {
+            const color = this.medals.has(i) ? '#ffd65e' : this.cleared.has(i) ? '#65fddf'
+                : this.unlocked.has(i) ? '#ffc564' : '#7b91b6';
+            for (let k = 0; k < 4; k++) {
+                const point = (angle, r) => [p.x + Math.cos(angle) * r,p.y + Math.sin(angle) * r,p.z];
+                const a = k * Math.PI / 2, b = a + Math.PI / 2;
+                beacons.quad(point(a, 2.7), point(a, 1.8), point(b, 1.8), point(b, 2.7),
+                    color, [p.x,p.y,p.z+1]);
             }
-            const pole = p.y - node.center.y - node.radius;
-            pads.cylinder(p.x, p.y - pole / 2, p.z, .25, pole, 4, '#9aa3b2');
-            if (done) {
-                pads.box(p.x + 3.8, p.y + 2.5, p.z, .2, 5, .2, '#e6e6e6');
-                pads.box(p.x + 5, p.y + 4.4, p.z, 2.2, 1.4, .12, this.medals.has(i) ? '#ffd34a' : '#ff8a3d');
-            }
+            beacons.ico(p.x, p.y, p.z, .82, color);
         });
-        this.pathOpen = open.empty ? null : open.build('lanes-open', this.stage.scene, this.stage.glowMaterial('#fff2a8', 1));
-        if (this.pathOpen) this.stage.addGlow(this.pathOpen);
-        this.pathClosed = closed.empty ? null : closed.build('lanes-closed', this.stage.scene, this.stage.glowMaterial('#ffffff', 1));
-        this.pads = pads.build('pads', this.stage.scene, this.stage.glowMaterial('#ffffff', .9));
+        this.path = lanes.build('lanes', this.stage.scene, this.stage.glowMaterial('#ffffff', 1));
+        this.pads = beacons.build('beacons', this.stage.scene, this.stage.glowMaterial('#ffffff', 1.2));
+        this.stage.addGlow(this.pads);
+        if (!this.hops.length) return;
+        light.ico(0,0,0,.92,'#fff9cf');
+        const material = this.stage.glowMaterial('#ffffff', 1.55);
+        this.pulses = this.hops.map(() => {
+            const pulse = light.build('route-light', this.stage.scene, material);
+            this.stage.addGlow(pulse);
+            return pulse;
+        });
     }
 
     go(target) {
         if (!NODES[target] || target === (this.route?.target ?? this.index)) return;
-        this.route = { target, speed: 2.9 + Math.abs(target - this.location) * .85 };
+        const distance = Math.abs(target - this.location);
+        this.route = { target, from: this.location, elapsed: 0, duration: .32 + .19 * distance };
         this.onMove?.(target);
     }
 
-    tick(dt) {
-        this.time += dt;
-        this.chart.tick(dt, this.index);
-        if (this.route) {
-            const { target, speed } = this.route;
-            const delta = target - this.location;
-            const direction = Math.sign(delta);
-            this.location += direction * Math.min(Math.abs(delta), dt * speed);
-            const next = pathPoint(this.location);
-            const turn = direction * Math.PI / 2 - this.heading;
-            this.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
-            this.bank = -.42 * Math.sin(turn);
-            this.pitch = -Math.atan2(next.y - this.position.y, Math.abs(next.x - this.position.x)) * .7;
-            this.position = next;
-            if (Math.abs(delta) <= dt * speed) {
-                this.index = target;
-                this.route = null;
-                this.onArrive?.(target);
-            }
-        } else {
-            this.bank = (this.bank ?? 0) * .9;
-            this.pitch = (this.pitch ?? 0) * .9;
-            this.heading += dt * .3;
+    move(dt) {
+        const route = this.route;
+        if (!route) {
+            this.bank *= Math.exp(-7 * dt);
+            this.pitch *= Math.exp(-7 * dt);
+            this.heading += .25 * dt;
+            return;
         }
-        const bob = Math.sin(this.time * 2.2) * .5;
-        this.ship.place(this.position.add(new Vector3(0, 6 + bob, 0)), this.heading, this.pitch ?? 0, this.bank ?? 0, null, this.route ? 1 : 0);
-        // Fit the chain between the header and briefing. Pan with the ship when the labels need more room.
+        route.elapsed += dt;
+        const u = this.reduced.matches ? 1 : Math.min(1, route.elapsed / route.duration);
+        const travel = route.target - route.from;
+        this.location = route.from + travel * (u*u*(3 - 2*u));
+        const next = pathPoint(this.location);
+        const turn = Math.sign(travel) * Math.PI / 2 - this.heading;
+        this.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
+        this.bank = -.54 * Math.sin(turn) - Math.sin(Math.PI * 2 * u) * .28;
+        const slope = Math.atan2(next.y - this.position.y, Math.abs(next.x - this.position.x));
+        this.pitch += (-slope * .72 - this.pitch) * (1 - Math.exp(-12 * dt));
+        this.position = next;
+        if (u === 1) {
+            this.index = route.target;
+            this.route = null;
+            this.onArrive?.(this.index);
+        }
+    }
+
+    tick(dt) {
+        if (this.reduced.matches) dt = 0;
+        this.time += dt;
+        this.move(dt);
+        this.chart.tick(dt, this.index);
+        const target = this.route?.target ?? this.index;
+        const response = this.reduced.matches ? 1 : 1 - Math.exp(-7 * dt);
+        for (const [i, node] of NODES.entries()) {
+            const next = target === i ? node.zoom : .94;
+            if (this.scales[i] === next) continue;
+            const delta = next - this.scales[i];
+            this.scales[i] = Math.abs(delta) < .001 ? next : this.scales[i] + delta * response;
+            this.chart.focus(i, this.scales[i]);
+        }
+        this.pulses?.forEach((pulse, j) => {
+            const t = (this.time * .56 + j * .23) % 1;
+            pulse.position.copyFrom(pathPoint(this.hops[j] + t));
+            pulse.scaling.setAll(Math.min(1, t*9, (1-t)*9));
+        });
+        const bob = Math.sin(this.time * 2.2) * .7;
+        this.ship.place(this.position.add(new Vector3(0, 5 + bob, -1.5)), this.heading, this.pitch,
+            this.bank + .17 * Math.sin(this.time * 1.1), null, this.route ? 1 : 0);
+
+        // Reserve room above the route for the wings and below each globe for its name.
         const area = this.areaHeight || innerHeight * .52;
-        const scale = Math.min(innerWidth / (NODES.at(-1).center.x * 2 + 88), area / 104);
-        const pixels = Math.min(area / 98, Math.max(scale, 115 / spacing));
+        const compact = innerHeight <= 520;
+        const usable = Math.max(100, area - (compact ? 27 : 44));
+        const portrait = innerWidth <= innerHeight;
+        const fit = innerWidth / (NODES.at(-1).center.x * 2 + 99);
+        const pixels = this.pixels = Math.min(usable / 106, Math.max(fit, compact ? 1.85 : 3.18));
         const halfWidth = innerWidth / (2 * pixels);
-        const limit = Math.max(0, NODES.at(-1).center.x + 42 - halfWidth);
+        const limit = Math.max(0, NODES.at(-1).center.x + 46 - halfWidth);
         const x = Math.max(-limit, Math.min(limit, this.position.x));
         const distance = Math.min(innerWidth, innerHeight) / (2 * pixels * Math.tan(.38));
-        const offset = ((this.areaTop || 0) + area / 2 - innerHeight / 2) / pixels + 5;
+        const offset = ((this.areaTop || 0) + usable / 2 - innerHeight / 2) / pixels + (portrait ? 12 : 7);
         const look = new Vector3(x, offset * .96, offset * .28);
         const eye = look.add(new Vector3(0, distance * .28, -distance * .96));
         this.stage.view(eye, look, 0, .76);
         const unit = 2400 * Math.tan(.38) / Math.min(innerWidth, innerHeight);
-        const size = unit * Math.max(innerWidth / 16, innerHeight / 9) * 1.06;
+        const size = unit * Math.max(innerWidth / 16, innerHeight / 9) * 1.08;
         this.nebula.scaling.set(size * 16, size * 9, 1);
         this.nebula.position.x = -x * .1 + Math.sin(this.time * .08) * 9;
     }
 
     badges() {
-        return NODES.map(node => this.stage.project(node.label));
+        return NODES.map(({center, radius}, i) => {
+            const point = this.stage.project(center);
+            point.radius = radius * this.scales[i] * this.pixels;
+            return point;
+        });
     }
 
     dispose() {
         this.resize.disconnect();
         this.nebula.dispose(false, true);
-        for (const mesh of [this.mesh, this.glowMesh, this.pathOpen, this.pathClosed, this.pads]) mesh?.dispose();
+        for (const mesh of [this.mesh, this.glowMesh, this.path, this.pads, ...(this.pulses ?? [])]) mesh?.dispose();
         this.chart.dispose();
         this.ship.dispose();
     }
