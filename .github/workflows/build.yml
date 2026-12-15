@@ -56,6 +56,7 @@ jobs:
           npm ci
           npm run build
           node --check src/VectorWings.Module/wwwroot/vendor/flight-bundle.js
+          node --test tests/client/*.test.mjs
           dotnet test -c Release
       - name: Build Windows package
         working-directory: VectorWings

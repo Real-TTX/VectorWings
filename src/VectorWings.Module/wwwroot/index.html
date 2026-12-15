@@ -10,6 +10,10 @@
 <title>VectorWings</title>
 <link rel="icon" href="img/mark.svg">
 <link rel="stylesheet" href="flight.css">
+<link rel="stylesheet" href="cinema.css">
+<link rel="stylesheet" href="touch.css">
+<link rel="stylesheet" href="instruments.css">
+<link rel="stylesheet" href="navigation.css">
 <script type="module" src="vendor/flight-bundle.js"></script>
 </head>
 <body class="menu" data-screen="press">
@@ -24,7 +28,7 @@
             <svg viewBox="0 0 640 220" aria-hidden="true"><defs><linearGradient id="bolt" x1="0" x2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset="1" stop-color="#ff6a2a"/></linearGradient></defs>
                 <polygon points="430,40 640,0 520,70 600,64 380,160 470,92 410,96" fill="url(#bolt)"/></svg>
             <h1><span>VECTOR</span><span>WINGS</span></h1>
-            <p class="tagline">EIN LOW-POLY-WELTRAUMSHOOTER</p>
+            <p class="tagline">DAS FALSCHE SIGNAL</p>
         </div>
         <button class="press" id="press" data-nav data-default>START DRÜCKEN</button>
         <small class="version" id="version"></small>
@@ -65,19 +69,34 @@
     </section>
 
     <section class="screen" id="screen-main" hidden>
-        <div class="logo small"><h1><span>VECTOR</span><span>WINGS</span></h1></div>
+        <h1 class="wing-title"><img src="img/vector-wings.svg" alt="Vector Wings"></h1>
+        <button class="pilot-file" aria-label="Pilotenakte öffnen">
+            <i id="menu-pilot" class="portrait"></i>
+            <span><b id="menu-callsign"></b><small id="menu-ship"></small></span>
+        </button>
         <nav class="menu-list" aria-label="Hauptmenü">
-            <button class="slab" data-nav data-go="campaign" data-default data-info="Vier Missionen auf der Sternenroute. Allein mit der Crew oder als Staffel mit bis zu vier Piloten."><b>KAMPAGNE</b></button>
-            <button class="slab" data-nav data-go="Battle" data-info="Arena-Duell: Jedes Schiff trägt drei Schildkerne. Treffer und Bomben zerstören einen, ein Boost-Rammstoß von hinten klaut ihn."><b>KERNJAGD</b></button>
-            <button class="slab" data-nav data-go="Timed" data-info="Drei Minuten Allrange-Gefecht. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><b>TREFFER AUF ZEIT</b></button>
-            <button class="slab" data-nav data-go="multi" id="menu-multi" data-info="Offene Staffeln beitreten oder einen Raumcode eingeben."><b>MULTIPLAYER</b></button>
-            <button class="slab" data-nav data-go="profile" data-info="Rufname, Avatar und Startflugzeug deines Piloten."><b>PILOTENAKTE</b></button>
-            <button class="slab" data-nav data-go="hangar" data-info="Wähle dein Schiff: Lanze, Sperber oder Bastion."><b>HANGAR</b></button>
-            <button class="slab" data-nav data-go="options" data-info="Lautstärke, Steuerung, Kamera und Grafik."><b>OPTIONEN</b></button>
-            <button class="slab" data-nav data-go="help" data-info="Alle Tasten für Tastatur, Gamepad und Touch."><b>STEUERUNG</b></button>
-            <button class="slab" data-nav data-go="pilot" id="menu-server" hidden data-info="MatGame-Server wählen oder offline spielen."><b>SERVER</b></button>
+            <button class="deck-choice" data-nav data-go="campaign" data-default data-info="Ein gefälschter Funkspruch. Sieben Welten. Führ die Staffel quer durchs System und bring den Konvoi nach Hause."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 3 12 21 10 13 3 10Z M10 13 20 3 M4 16 1.8 18.2 M7 18 4 21"/></svg><b>KAMPAGNE</b></button>
+            <button class="deck-choice" data-nav data-go="Battle" data-info="Jedes Schiff startet mit drei Kernen. Ramm deine Gegner von hinten mit Boost, um ihnen einen Kern zu stehlen."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 6 3.5v7L12 16l-6-3.5v-7z M6 5.5l6 3.3 6-3.3 M12 9v7 M3 11v4l9 5 9-5v-4"/></svg><b>KERNJAGD</b></button>
+            <button class="deck-choice" data-nav data-go="Timed" data-info="Drei Minuten Allrange-Gefecht. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 2h6 M12 5V2 M18 7l2-2 M12 8v5l-3 2 M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg><b>TREFFER AUF ZEIT</b></button>
+            <button class="deck-choice" data-nav data-go="multi" id="menu-multi" data-info="Offene Staffeln beitreten oder einen Raumcode eingeben."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 6 14l6-3 6 3z M6.5 10 1 20l6-3 2 .8 M17.5 10 23 20l-6-3-2 .8"/></svg><b>MULTIPLAYER</b></button>
+            <button class="deck-choice" data-nav data-go="profile" data-info="Rufname, Avatar und Startflugzeug deines Piloten."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 20v-1c0-6 16-6 16 0v1Z"/></svg><b>PILOTENAKTE</b></button>
+            <button class="deck-choice" data-nav data-go="hangar" data-info="Wähle zwischen Lanze, Sperber und Bastion."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 19V9l10-6 10 6v10 M5 18l7-7 7 7-7-2Z M12 16v4"/></svg><b>HANGAR</b></button>
+            <button class="deck-choice" data-nav data-go="options" data-info="Lautstärke, Steuerung, Kamera und Grafik."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10 M11 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M17 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M11 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg><b>OPTIONEN</b></button>
+            <button class="deck-choice" data-nav data-go="help" data-info="Alle Tasten für Tastatur, Gamepad und Touch."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6c-3-2-5 1-6 8s2 7 6 2h8c4 5 7 5 6-2s-3-10-6-8Z M6 11h4m-2-2v4 M15 12h.2 M18 10h.2"/></svg><b>STEUERUNG</b></button>
+            <button class="deck-choice" data-nav data-go="pilot" id="menu-server" hidden data-info="MatGame-Server wählen oder offline spielen."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v7H3z M3 14h18v7H3z M7 6.5h2 M7 17.5h2"/></svg><b>SERVER</b></button>
         </nav>
-        <div class="frame info"><p id="menu-info"></p><p class="stats" id="progress"></p></div>
+        <aside class="deck-info">
+            <div class="deck-copy">
+                <small id="menu-detail"></small>
+                <h2 id="menu-heading"></h2>
+                <p id="menu-info"></p>
+            </div>
+            <div id="progress">
+                <span id="menu-track" role="img"></span>
+                <span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 2h5l4 7m7-7h-5l-3 5 M18 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z M12 13v4m-2-2h4"/></svg>Medaillen <b id="menu-medals"></b></span>
+                <span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h10v5c0 8-10 8-10 0Z M6 5H3c0 3 1 6 5 6m10-6h3c0 3-1 6-5 6m-4 4v5m-4 0h8"/></svg>Bestwert <b id="menu-best"></b></span>
+            </div>
+        </aside>
     </section>
 
     <section class="screen" id="screen-multi" hidden>
@@ -96,19 +115,37 @@
     </section>
 
     <section class="screen" id="screen-map" hidden>
-        <div class="map-head"><span class="title">STERNENROUTE</span><span class="sub" id="map-world"></span></div>
+        <header class="map-head">
+            <span class="sub" id="map-world"></span>
+            <span class="title">DAS FALSCHE SIGNAL</span>
+        </header>
+        <div class="map-links"><button class="map-back" data-go="films"><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M7 5l3 4m4-4 3 4M3 9h18m-10 4 3 1.5-3 1.5z"/></svg>FILME</button><button class="map-back" data-go="main"><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H4m7-7-7 7 7 7"/></svg>MENÜ</button></div>
         <div id="map-badges"></div>
-        <div class="map-banner frame">
-            <div class="map-index" id="mission-index"></div>
+        <div class="map-banner">
+            <div class="map-photo"><img id="mission-photo" alt=""><span id="mission-index"></span></div>
             <div class="map-text">
-                <h3 id="mission-name"></h3>
+                <div class="mission-title"><h3 id="mission-name"></h3><span id="mission-state"></span></div>
                 <p class="sub" id="mission-sub"></p>
-                <p class="facts"><span>BOSS <b id="mission-boss"></b></span><span>BESTWERT <b id="mission-best">–</b></span><span>MEDAILLE <b id="mission-medal"></b></span></p>
+                <p id="mission-brief"></p>
+                <p class="facts"><span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6 1 3l2 9 4 3 1 4 4 2 4-2 1-4 4-3 2-9-3 3-4 2-4-4-4 4Z M8 12l2 2m4 0 2-2"/></svg><b id="mission-boss"></b></span><span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h10v5c0 8-10 8-10 0Z M6 5H3c0 3 1 6 5 6m10-6h3c0 3-1 6-5 6m-4 4v5m-4 0h8"/></svg><b id="mission-best">–</b></span><span><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 2h5l4 7m7-7h-5l-3 5 M18 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z M12 13v4m-2-2h4"/></svg><b id="mission-medal"></b></span></p>
             </div>
             <div class="map-actions">
-                <button class="slab primary" id="create" data-nav data-default>STARTEN</button>
+                <div class="chapter-controls">
+                    <button id="previous" aria-label="Voriges Kapitel">‹</button>
+                    <span id="chapter-state"></span>
+                    <button id="next" aria-label="Nächstes Kapitel">›</button>
+                </div>
+                <button class="launch-button" id="create" data-nav data-default>STARTEN</button>
                 <label class="toggle" id="bots-label"><input id="bots" type="checkbox" checked data-nav> CREW FLIEGT MIT</label>
             </div>
+        </div>
+    </section>
+
+    <section class="screen" id="screen-films" hidden>
+        <div class="library">
+            <h2 class="title">FILME</h2>
+            <button class="map-back" data-go="map">‹ KARTE</button>
+            <div id="film-list"></div>
         </div>
     </section>
 
@@ -146,7 +183,9 @@
 
     <section class="screen" id="screen-options" hidden>
         <h2 class="title">OPTIONEN</h2>
+        <button class="map-back touch-only" data-go="main">‹ MENÜ</button>
         <div class="frame settings">
+            <div data-touch-options></div>
             <label class="row-option">EFFEKTE<input type="range" id="set-volume" min="0" max="100" data-nav data-default></label>
             <label class="row-option">MUSIK<input type="range" id="set-music" min="0" max="100" data-nav></label>
             <label class="row-option toggle"><input type="checkbox" id="set-invert" data-nav> HÖHENRUDER UMKEHREN</label>
@@ -161,6 +200,8 @@
 
     <section class="screen" id="screen-help" hidden>
         <h2 class="title">STEUERUNG</h2>
+        <button class="map-back touch-only" data-go="main">‹ MENÜ</button>
+        <p class="touch-only touch-guide">Links aufsetzen und ziehen. Je weiter du ziehst, desto stärker lenkst du. Rechts feuern oder LOCK halten und loslassen. Die Rollpfeile kurz antippen für eine Fassrolle, zum Neigen gedrückt halten. In der Pause kannst du den Stick anpassen.</p>
         <div class="frame help">
             <table>
                 <tr><th></th><th>TASTATUR</th><th>MAUS</th><th>GAMEPAD</th><th>TOUCH</th></tr>
@@ -169,9 +210,9 @@
                 <tr><td>Zielsuchschuss</td><td>F halten, loslassen</td><td>Rechte Taste halten</td><td>X halten</td><td>Lock</td></tr>
                 <tr><td>Smart-Bombe (nochmal = zünden)</td><td>B</td><td>Mausrad drücken</td><td>B</td><td>Bombe</td></tr>
                 <tr><td>Boost / Bremse</td><td>Umschalt / Strg</td><td>–</td><td>RB / LB</td><td>Boost / Bremse</td></tr>
-                <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>Rolle</td></tr>
+                <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>↶ / ↷</td></tr>
                 <tr><td>Looping / Wende</td><td>R</td><td>–</td><td>Y</td><td>Looping</td></tr>
-                <tr><td>Kamera · Pause</td><td>C · Esc</td><td>–</td><td>Back · Start</td><td>II</td></tr>
+                <tr><td>Kamera · Pause</td><td>C · Esc</td><td>–</td><td>Back · Start</td><td>Kamera · II</td></tr>
             </table>
             <p class="hint">Silberring +30 Schild · Goldring +30, jeder dritte ein Extraleben · grüner Leuchtring +50 · rote Kapsel Bombe · blaue Kapsel Laserstufe</p>
         </div>
@@ -182,13 +223,19 @@
 
 <p id="notice" role="status" aria-live="polite"></p>
 
+<section id="cinema" aria-label="Zwischensequenz" hidden>
+    <div id="film-location"><small id="film-name"></small><b id="film-place"></b></div>
+    <div id="film-title" hidden><b id="film-logo"></b><span id="film-sub"></span></div>
+    <div id="film-caption" aria-live="polite"><b id="film-speaker"></b><span id="film-line"></span></div>
+    <div id="film-fade"></div>
+    <nav><button id="film-pause" data-nav data-default>Ⅱ Pause</button>
+        <button id="film-skip" data-nav>Überspringen »</button></nav>
+    <div id="film-progress"></div>
+</section>
 <section id="hud" aria-label="Instrumente" hidden>
     <div class="hud-top">
         <div class="hud-left">
-            <div class="pilot-card"><i id="hud-portrait" class="portrait"></i>
-                <div class="pilot-data"><div class="line"><b id="hud-lives">×3</b><span id="hud-laser">LASER</span></div>
-                    <div class="shield"><i id="hud-shield"></i></div>
-                    <div class="line small"><span>BOMBEN <b id="hud-bombs"></b></span><span id="hud-cores" hidden></span></div></div></div>
+            <div id="hud-pilot"></div>
             <div id="hud-wing"></div>
         </div>
         <div id="hud-boss" hidden><div class="boss-line"><strong id="boss-name"></strong><small id="boss-phase"></small></div><div class="boss-bar"><i id="boss-bar"></i><span>BOSS</span></div></div>
@@ -208,24 +255,47 @@
         <div id="radar" hidden></div>
     </div>
     <div id="touch-controls">
-        <div id="stick"><i></i></div>
+        <div id="steer-zone"><div id="stick" aria-label="Steuern"><i></i></div></div>
         <div class="touch-buttons">
-            <button type="button" data-action="fire" class="big">FEUER</button>
-            <button type="button" data-action="charge">LOCK</button>
-            <button type="button" data-action="bomb">BOMBE</button>
-            <button type="button" data-action="boost">BOOST</button>
-            <button type="button" data-action="brake">BREMSE</button>
-            <button type="button" data-action="roll">ROLLE</button>
-            <button type="button" data-action="loop">LOOP</button>
+            <button type="button" data-action="loop" aria-label="Looping oder Wende">
+                <svg viewBox="0 0 24 24"><path d="M2 19h8a8 8 0 1 0-7-8q0 5 7 8h12m-4-4 4 4-4 4"/></svg>LOOP</button>
+            <button type="button" data-action="rollLeft" aria-label="Links rollen oder halten zum Neigen">
+                <svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></svg>LINKS</button>
+            <button type="button" data-action="rollRight" aria-label="Rechts rollen oder halten zum Neigen">
+                <svg viewBox="0 0 24 24"><path d="M20 10a8.5 8.5 0 1 0-2 8M20 4v6h-6"/></svg>RECHTS</button>
+            <button type="button" data-action="boost">
+                <svg viewBox="0 0 24 24"><path d="M4 12l8-8 8 8M4 20l8-8 8 8"/></svg>BOOST</button>
+            <button type="button" data-action="brake">
+                <svg viewBox="0 0 24 24"><path d="M4 4l8 8 8-8M4 12l8 8 8-8"/></svg>BREMSE</button>
+            <button type="button" data-action="charge" aria-label="Zielsuchschuss aufladen">
+                <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="4"/></svg>LOCK</button>
+            <button type="button" data-action="bomb">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="13" r="8"/><path d="m6 10 2-2m7-2 3-3m2 3h2m-7-3V1"/></svg>BOMBE</button>
+            <button type="button" data-action="fire" aria-label="Feuer">
+                <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="3"/><path d="M1 16h8m14 0h8M16 1v8m0 14v8"/></svg>
+                <span>FEUER</span>
+            </button>
         </div>
-        <button type="button" id="touch-pause" aria-label="Pause">II</button>
+        <div class="touch-view">
+            <button type="button" data-action="camera" aria-label="Kamera wechseln">
+                <svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+            <button type="button" id="touch-pause" aria-label="Pause">
+                <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
+        </div>
     </div>
 </section>
 <div id="damage"></div>
 <div id="flashbars" aria-hidden="true"><i></i><i></i></div>
 
+<template id="touch-options">
+    <strong>TOUCH-STEUERUNG</strong>
+    <label class="touch-speed">Lenkung <input data-touch-setting="speed" type="range" min="60" max="160" step="5"><output></output></label>
+    <label class="toggle"><input data-touch-setting="fixed" type="checkbox"> Fester Stick</label>
+    <label class="toggle"><input data-touch-setting="auto" type="checkbox"> Feuer beim Lenken</label>
+</template>
 <section id="pause" class="overlay" hidden>
     <div class="frame dialog"><h2 class="title">PAUSE</h2><p class="hint">Die Partie läuft für alle anderen weiter.</p>
+        <div data-touch-options></div>
         <button class="slab primary" id="resume" data-nav data-default>WEITERFLIEGEN</button>
         <button class="slab" id="pause-camera" data-nav>KAMERA WECHSELN</button>
         <button class="slab" id="quit" data-nav>PARTIE VERLASSEN</button></div>
@@ -235,6 +305,7 @@
     <div class="frame result-panel">
         <small id="result-kicker"></small>
         <h2 id="result-title"></h2>
+        <p id="result-story" hidden></p>
         <div class="result-row"><div class="rank" id="result-rank"></div><div class="tally" id="result-tally"></div></div>
         <table id="result-table"></table>
         <p id="result-medal" hidden>MEDAILLE ERFLOGEN</p>

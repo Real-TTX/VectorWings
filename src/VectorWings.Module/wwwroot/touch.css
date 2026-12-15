@@ -1,0 +1,159 @@
+/* Mobile flight deck. All dimensions below are CSS pixels, independent of render resolution. */
+#touch-controls, [data-touch-options], .touch-only { display: none }
+body.touch { overscroll-behavior: none }
+body.touch #hud {
+    --edge-l: max(12px,env(safe-area-inset-left));
+    --edge-r: max(12px,env(safe-area-inset-right));
+    --edge-b: max(12px,env(safe-area-inset-bottom));
+    --pad: clamp(44px,min(7.7vw,13.2dvh),62px);
+    --gap: clamp(4px,.75vw,9px);
+    --stick-size: clamp(98px,min(20vw,32dvh),158px);
+    --base: calc(var(--edge-b) + 1.4dvh);
+    padding-inline: var(--edge-l) var(--edge-r);
+    padding-top: max(8px,env(safe-area-inset-top));
+}
+body.touch #touch-controls {
+    display: block; position: absolute; inset: 0; touch-action: none;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
+}
+#steer-zone { position: absolute; inset: 0 50% 0 0; pointer-events: auto; touch-action: none }
+body.mouse-flight #steer-zone { cursor: none }
+#steer-zone.fixed { pointer-events: none }
+#steer-zone.fixed #stick { pointer-events: auto; touch-action: none }
+#stick {
+    position: absolute; left: calc(var(--edge-l) + 2.8vw); bottom: calc(var(--base) + 2.6dvh);
+    width: var(--stick-size); aspect-ratio: 1; border-radius: 50%;
+    display: grid; place-items: center;
+    background: radial-gradient(circle,#1124428c 0 40%,#14264a66 41% 65%,#07142aaa 67%);
+    box-shadow: inset 0 0 0 2px #cdefff77,0 3px 12px #020e2540;
+    opacity: .8;
+}
+#stick::before {
+    content: ''; position: absolute; inset: 6%; border-radius: 50%;
+    background: repeating-conic-gradient(from -4deg,#ddf8ff 0 8deg, transparent 8deg 90deg);
+    mask: radial-gradient(circle,transparent 58%,black 60%);
+}
+#stick i {
+    width: 43%; aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 42% 25%,#8ddfff9c,#227bd99e 72%); border: 2px solid #e6faffcf;
+    box-shadow: 0 2px 6px #05102861, inset 0 0 0 3px #07265382;
+}
+#stick.active { opacity: 1; box-shadow: inset 0 0 0 2px #85eaffc9,0 0 12px #398bff75 }
+#stick.active i { border-color: white; background: #49bdffe0 }
+.touch-buttons {
+    position: absolute; bottom: var(--base); right: var(--edge-r); display: grid;
+    grid-template-columns: repeat(4,var(--pad)); grid-template-rows: repeat(3,var(--pad)); gap: var(--gap);
+    grid-template-areas: ". loop rollLeft rollRight" "boost charge fire fire" "brake bomb fire fire";
+}
+.touch-buttons [data-action=rollLeft] { grid-area: rollLeft }
+.touch-buttons [data-action=rollRight] { grid-area: rollRight }
+.touch-buttons [data-action=loop] { grid-area: loop }
+.touch-buttons [data-action=boost] { grid-area: boost }
+.touch-buttons [data-action=brake] { grid-area: brake }
+.touch-buttons [data-action=charge] { grid-area: charge }
+.touch-buttons [data-action=bomb] { grid-area: bomb }
+.touch-view { position: absolute; right: var(--edge-r); top: calc(max(8px,env(safe-area-inset-top)) + 70px); display: flex; gap: 5px }
+#touch-controls button {
+    pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 2px; min-width: 0; padding: 0; border-radius: 30%;
+    border: 1px solid #badeff80; background: linear-gradient(150deg,#1d3e6acf,#061532bf);
+    box-shadow: inset 0 -3px 0 #030a254f,0 2px 6px #03173c42; color: white;
+    font: 800 calc(var(--pad)*.175)/1.1 var(--text); letter-spacing: .015em;
+    text-shadow: 0 1px 3px #020c2a;
+}
+#touch-controls svg { display: block; width: 43%; aspect-ratio: 1; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linejoin: round; stroke-linecap: round; pointer-events: none }
+#touch-controls .touch-view button { width: 44px; height: 44px; background: #09183599 }
+#touch-controls .touch-view svg { width: 52% }
+#touch-controls [data-action=boost] svg, #touch-controls [data-action=brake] svg { color: #85dfff }
+#touch-controls [data-action=charge] svg { color: #a0ff9a }
+#touch-controls [data-action=bomb] svg { color: #ffba97 }
+#touch-controls [data-action=fire] {
+    grid-area: fire; border-radius: 50%; margin: 4%; font: 900 italic calc(var(--pad)*.24)/1.1 var(--display);
+    background: radial-gradient(circle at 44% 34%,#ffb33ecc,#ef5515d9 68%,#9f3308ee);
+    border: 2px solid #ffde9e; box-shadow: inset 0 0 0 4px #72221470,0 2px 10px #310e1261;
+}
+#touch-controls.auto-fire [data-action=fire] span { font-size: 0 }
+#touch-controls.auto-fire [data-action=fire] span::after { content: 'AUTO'; font-size: calc(var(--pad)*.24); color: #fff3a7 }
+#touch-controls button.held, #touch-controls button:active {
+    background: #154e8ff2; border-color: #9eeaff; box-shadow: inset 0 0 0 2px #9eeaff77, 0 0 13px #72ccff8c;
+}
+#touch-controls [data-action=fire].held { background: #ffad30; border-color: white; box-shadow: inset 0 0 0 4px #ff740a,0 0 18px #ff8e27bf }
+body.touch #radar {
+    position: fixed; width: clamp(66px,18dvh,108px); height: auto; aspect-ratio: 1;
+    top: max(9px, env(safe-area-inset-top)); right: calc(var(--edge-r) + clamp(151px,18vw,220px));
+}
+body.touch #radar i { width: 6px; height: 6px }
+body.touch #comm { max-width: 100% }
+@media (orientation: landscape) {
+    body.touch .hud-bottom {
+        left: calc(var(--edge-l) + var(--stick-size) + 5vw); right: calc(var(--edge-r) + var(--pad)*4 + var(--gap)*3 + 8px);
+        bottom: var(--edge-b);
+    }
+    body.touch #comm { width: 100%; margin: 0 auto; position: static }
+    body.touch .meters { position: fixed; left: 50%; bottom: max(3px, calc(env(safe-area-inset-bottom) - 8px)) }
+    body.touch #hud:has(#radar:not([hidden])) .touch-view { top: calc(max(8px,env(safe-area-inset-top)) + 62px) }
+}
+@media (orientation: portrait) {
+    body.touch #hud {
+        --stick-size: clamp(96px,31vw,156px); --pad: clamp(44px,12vw,62px);
+        --base: calc(var(--edge-b) + clamp(86px,11dvh,120px)); --gap: clamp(4px,1.3vw,8px);
+    }
+    #stick { left: var(--edge-l); bottom: calc(var(--base) + 4px) }
+    body.touch #radar { right: var(--edge-r); top: calc(max(8px,env(safe-area-inset-top)) + 128px); width: min(21vw,108px) }
+    body.touch #hud-timer { top: calc(max(8px,env(safe-area-inset-top)) + 77px); left: 52%; font-size: 1.4rem }
+    body.touch .hud-bottom { bottom: var(--edge-b) }
+    body.touch .meters { bottom: calc(var(--base) - var(--edge-b) - 13px) }
+    body.touch .meter { width: min(48vw, 210px); height: 6px }
+    body.touch #comm { width: 100% }
+    body.touch #hud-boss { top: calc(max(8px,env(safe-area-inset-top)) + 120px); left: auto; right: var(--edge-r); transform: none }
+}
+@media (max-height: 365px) and (orientation: landscape) {
+    body.touch #hud { --base: var(--edge-b) }
+    .touch-view { top: calc(max(8px,env(safe-area-inset-top)) + 58px) }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+    body.touch #hud { --base: calc(var(--edge-b) + 62px) }
+    body.touch .meters { bottom: 51px }
+    body.touch #comm { padding: 4px 8px; gap: 5px }
+    body.touch #comm .portrait { width: 30px; height: 30px }
+    body.touch #comm p { font-size: .64rem }
+    body.touch #comm b { display: none }
+}
+
+/* The same controls are available before takeoff and in the in-flight pause menu. */
+body.touch .touch-only { display: block }
+body.touch [data-touch-options] { display: grid; gap: 7px; padding: 10px; background: #030d2899; border-left: 3px solid #5fd8ff }
+[data-touch-options] strong { font: italic 900 .75rem var(--display); letter-spacing: .12em; color: var(--cyan) }
+[data-touch-options] .toggle, .touch-speed { min-height: 34px; font: 700 .88rem var(--text); letter-spacing: .015em }
+.touch-speed { display: grid; grid-template-columns: auto 1fr 50px; gap: 10px; align-items: center }
+.touch-speed output { text-align: right }
+.touch-speed input { margin: 0; min-width: 0; width: 100%; height: 32px; accent-color: var(--accent); touch-action: pan-y }
+body.touch :is(#screen-options,#screen-help) { justify-content: safe center; align-items: center }
+body.touch :is(#screen-options,#screen-help) > * { flex-shrink: 0 }
+body.touch :is(#screen-options,#screen-help) > h2 { align-self: flex-start }
+body.touch :is(#screen-options,#screen-help) .map-back { top: clamp(18px,4vh,48px); z-index: 1 }
+body.touch .touch-guide { max-width: 680px; padding: 12px; background: #09152ede; line-height: 1.45; margin: 0 }
+body.touch .settings { max-width: 100%; padding: 14px; gap: 10px }
+body.touch .settings .row-option { grid-template-columns: 35% minmax(0,1fr); font-size: .73rem; padding: 6px 2px }
+body.touch .row-option select { width: 100%; min-width: 0; font-size: .86rem; padding: 8px }
+body.touch #screen-help .help { width: 100%; max-width: 930px; overflow-x: auto }
+@media (max-width: 900px) {
+    body.touch:is([data-screen=help],[data-screen=options]) #chips { display: none }
+    body.touch .help tr > :not(:first-child,:last-child) { display: none }
+    body.touch .help tr > :last-child { color: #ffe3b4 }
+    body.touch .help td { font-size: .85rem; padding-inline: 5px }
+}
+body.touch #pause { padding: 8px }
+body.touch #pause .dialog { max-height: 96dvh; overflow-y: auto; gap: 8px; padding: 16px 20px }
+body.touch #pause .hint { margin: 0 }
+@media (orientation: landscape) and (max-height: 580px) {
+    body.touch #pause .dialog { width: min(720px,94vw); grid-template-columns: 1fr 1fr; align-items: center; column-gap: 18px }
+    body.touch #pause .title { grid-column: 1 / -1; margin: 0; font-size: 1.35rem }
+    body.touch #pause [data-touch-options] { grid-column: 1; grid-row: 2 / span 3 }
+    body.touch #pause .hint { grid-row: 5; grid-column: 1 / -1; font-size: .74rem }
+    body.touch #pause .slab { font-size: .8rem; padding: .8rem }
+}
+@media (max-width: 560px) {
+    body.touch :is(#screen-options,#screen-help) > h2 { font-size: clamp(1.05rem,5vw,1.65rem) }
+    body.touch #pause .slab { font-size: .78rem; padding-inline: 8px }
+}

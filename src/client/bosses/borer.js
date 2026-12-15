@@ -2,18 +2,115 @@
 // Phase 1 the three glowing vent plates on its back, phase 2 the spinning drill head, phase 3 the glowing core inside the
 // opened head – then it lunges at the squadron.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { Geo, shade } from '../render/kit.js';
+import { Geo } from '../render/kit.js';
 import { DRONE_BASE } from '../level.js';
 import { BossBase, ease, every } from './base.js';
+import { bearing, plate } from './carapace.js';
 
-const HIDE = '#8c5038', HIDE_DARK = '#5a3428', BELLY = '#c99a6a', PLATE = '#5c3a30', RUST = '#a0502e', METAL = '#3a3640';
+const COPPER = '#b75c39', BRONZE = '#89412e', GOLD = '#efa856', EDGE = '#ffdb91';
+const OIL = '#192033', METAL = '#38425a', STEEL = '#8994a3', DARK = '#101321';
 const SEGMENTS = 11;
 const VENTS = [2, 3, 5];
 const SCALE = 1.7;
 const LENGTH = 70;
+const THIRD = 2 * Math.PI / 3;
 
 function radiusOf(i) {
     return i === 0 ? 4.3 : 4.0 - (i - 1) * .2;
+}
+
+// Flattened collar with a ribbed neck, overlapping scales and swept fins. The shaft stays
+// continuous even when successive plates are at their maximum separation during a lunge.
+function shell(g, r, hasVent) {
+    g.loft([{ z: -3.2, w: r * 1.24, h: r * 1.24 }, { z: 3.35, w: r * 1.24, h: r * 1.24 }], 10, DARK);
+    g.loft([{ z: -2.35, w: r * 1.54, h: r * 1.49 }, { z: -2.14, w: r * 1.85, h: r * 1.81 },
+        { z: -.95, w: r * 2.08, h: r * 1.99 }, { z: .91, w: r * 1.97, h: r * 1.88 },
+        { z: 1.37, w: r * 1.64, h: r * 1.57 }, { z: 2.35, w: r * 1.56, h: r * 1.49 }], 10, DARK,
+        { colors: (k, f) => k === 4 ? OIL : k === 3 ? METAL : k === 0 ? STEEL : f > 5 && f < 9 ? BRONZE : COPPER });
+    g.loft([{ z: 1.57, w: r * 1.73, h: r * 1.66 }, { z: 1.93, w: r * 1.73, h: r * 1.66 }], 10, GOLD, { caps: false });
+    if (!hasVent) {
+        g.loft([{ z: -3.6, y: r * 1.42, w: 0, h: 0 }, { z: -1.15, y: r, w: r * .93, h: r * .9 },
+            { z: 1.3, y: r * .83, w: r * .57, h: r * .42 }], 6, METAL,
+            { colors: (k, f) => f === 1 ? GOLD : f < 3 ? METAL : OIL });
+    }
+    g.mirror(m => {
+        m.at({ x: r * .89, yaw: Math.PI / 2, sx: .95, sy: r / 4, sz: r / 4 }, s => {
+            plate(s, [[-1.32, .3], [-.81, -1.62], [1.71, -2.09], [2.83, .91], [1.35, 1.85], [-.44, 1.39]], .64, .98, OIL, METAL);
+            plate(s, [[-.97, .44], [-.36, -1.2], [1.64, -1.46], [2.46, 1.05], [.82, 1.24]], .94, .6, BRONZE, GOLD);
+            // Shovel-shaped lateral spurs rake backwards along the moving spine.
+            s.loft([{ z: .66, w: 1.5, h: 2.23, x: .73 }, { z: 1.24, w: 1.51, h: 1.47, x: 1.13, y: -.22 },
+                { z: 2.47, w: 0, h: 0, x: 3.81, y: -.14 }], 5, METAL,
+                { colors: (k, f) => f === 1 ? STEEL : f > 2 ? OIL : METAL });
+        });
+        if (!hasVent) m.at({ x: r * .63, y: r * .71, roll: -.78 }, s => {
+            s.box(0, 0, -.62, r * .69, r * .18, 3.24, COPPER, { top: GOLD, tx: .77, tz: .83 });
+            s.box(0, .1 * r, -.83, r * .28, .18, 2.34, METAL);
+        });
+    });
+}
+
+function radiator(g, lights, r) {
+    g.box(0, -.13, 0, r * 1.57, 1.41, 3.84, METAL, { top: DARK, tx: .84, tz: .95 });
+    for (const z of [-1.15, 0, 1.15]) {
+        g.box(0, .66, z, r * 1.2, .5, .99, COPPER, { top: BRONZE, tx: .86, tz: .71 });
+        lights.box(0, .92, z, r, .18, .46, '#ffec68');
+    }
+    g.mirror(m => m.at({ x: r * .74, yaw: Math.PI / 2 }, s => {
+        plate(s, [[-1.9, -.29], [-1.36, -1.91], [1.68, -1.53], [2.22, .89], [-.76, 1.09]], .65, .95, COPPER, EDGE);
+        plate(s, [[-1.48, -.35], [-.91, -1.54], [1.31, -1.24], [1.81, .61], [-.65, .71]], .79, .29, DARK, METAL);
+    }));
+    lights.mirror(m => {
+        for (const z of [-.88, 0, .88]) m.at({ x: r * .74 + .78, y: -.36, z, pitch: .31 }, s => s.box(0, 0, 0, .19, 1.62, .43, '#ffbf40'));
+        m.box(r * .52, -.31, 1.92, r * .31, .76, .13, '#ffb72a');
+    });
+}
+
+// One interlocking jaw of the shroud. Local y=0 is the bearing at the perimeter.
+function shroud(g) {
+    const profile = [
+        { z: -.49, w: 6.72, h: 2.33, y: -.46 }, { z: .66, w: 7.07, h: 2.78, y: -.28 },
+        { z: 2.66, w: 5.67, h: 2.32, y: -1.04 }, { z: 5.36, w: 2.85, h: 1.44, y: -2.42 },
+        { z: 7.34, w: .51, h: .69, y: -3.74 }
+    ];
+    g.loft(profile, 8, OIL, { colors: (k, f) => f >= 4 && f <= 6 ? OIL : f === 1 ? METAL : k === 3 ? STEEL : BRONZE });
+    g.loft([{ z: -.3, w: 3.3, h: 1.23, y: .57 }, { z: 1.17, w: 4.74, h: 2.14, y: .52 },
+        { z: 3.25, w: 3.27, h: 1.4, y: -.45 }, { z: 5.88, w: .86, h: .63, y: -2.19 }], 6, BRONZE,
+        { colors: (k, f) => f === 1 ? COPPER : f < 3 ? GOLD : BRONZE });
+    g.at({ y: .58, z: 2.63, pitch: .48 }, m => {
+        m.box(0, 0, 0, 1.34, .66, 3.11, OIL, { tx: .81, tz: .89 });
+        for (let j = 0; j < 4; j++) m.box(0, .37, j * .61 - 1.02, .87, .1, .25, j === 0 ? EDGE : COPPER);
+    });
+    g.mirror(m => {
+        m.loft([{ z: 0, x: 2.81, y: -.36, w: .76, h: 1.28 }, { z: 1.42, x: 2.91, y: -.71, w: .91, h: 1.42 },
+            { z: 5.71, x: .99, y: -2.6, w: .6, h: .81 }, { z: 6.93, x: .55, y: -3.29, w: 0, h: 0 }], 5,
+            OIL, { colors: (k, f) => f === 1 ? EDGE : f === 0 ? GOLD : DARK });
+        m.at({ x: 1.63, y: -1.98, z: 1.7, pitch: .42 }, s => {
+            for (let i = 0; i < 3; i++) s.box(-i * .27, -.12, i * 1.17, .7, .68, .68, STEEL, { top: OIL, tx: 1.35, tz: 1.18 });
+        });
+    });
+}
+
+// A pair of continuous twisted cutting faces, each built as a strip to catch the sunset when it spins.
+function auger(g) {
+    g.loft([{ z: 0, w: 5.38, h: 5.38 }, { z: 7.72, w: 1.24, h: 1.24 }, { z: 9.36, w: 0, h: 0 }], 10,
+        METAL, { colors: (k, f) => k ? f % 2 ? EDGE : GOLD : f % 2 ? OIL : METAL });
+    function section(i) {
+        const u = i / 30;
+        const radius = 2.69 - 2.15 * u;
+        const a = u * Math.PI * 3.5;
+        const point = (r, h) => [Math.cos(a) * r, Math.sin(a) * r, 7.7 * u + h];
+        const rise = .95 - .46 * u;
+        return [point(radius - .2, -.4), point(radius + rise, -.12), point(radius + rise, .21), point(radius - .2, .69)];
+    }
+    for (const roll of [0, Math.PI]) g.at({ roll }, m => {
+        let p = section(0);
+        for (let i = 1; i <= 30; i++) {
+            const q = section(i);
+            const inside = p[1].map((v, j) => (v + q[3][j]) * .5);
+            for (let k = 0; k < 3; k++) m.quad(p[k], q[k], q[k + 1], p[k + 1], [METAL, EDGE, STEEL][k], inside);
+            p = q;
+        }
+    });
 }
 
 export class Borer extends BossBase {
@@ -25,25 +122,17 @@ export class Borer extends BossBase {
             node.rotationQuaternion = new Quaternion();
             const r = radiusOf(i);
             const g = new Geo({ vary: .06, seed: 70 + i });
-            g.loft([
-                { z: 2.6, w: r * 1.55, h: r * 1.5 }, { z: 1.2, w: r * 2, h: r * 1.95 }, { z: -1.2, w: r * 2, h: r * 1.95 }, { z: -2.6, w: r * 1.5, h: r * 1.45 }
-            ], 8, HIDE, { colors: (ring, face) => face === 5 || face === 6 ? BELLY : face === 1 || face === 2 ? (ring === 1 ? HIDE_DARK : PLATE) : ring === 1 ? HIDE : shade(HIDE, .88) });
-            // Back plates and spikes
-            g.box(0, r * .95, 0, r * .9, .7, 3.6, PLATE, { top: shade(PLATE, 1.2), tx: .7 });
-            g.at({ y: r * 1.1, z: -.4, pitch: -.5 }, s => s.cone(0, 1, 0, .6, 2.6, 4, RUST));
-            g.mirror(m => m.at({ x: r * .95, y: -r * .2, z: 0, roll: -.9 }, s => s.cone(0, .9, 0, .5, 2.2, 4, METAL)));
+            const ventIndex = VENTS.indexOf(i);
+            shell(g, r, ventIndex >= 0);
             this.mesh(g, 'seg', node, stage.flatShiny);
             const entry = { node, r, vent: null };
-            const ventIndex = VENTS.indexOf(i);
             if (ventIndex >= 0) {
                 const vent = this.node('vent' + i, node, new Vector3(0, r * 1.05, 0));
                 const frame = new Geo({ vary: .04, seed: 90 + i });
-                frame.box(0, 0, 0, r * 1.5, .8, 3.8, METAL, { top: '#2a262e' });
-                this.mesh(frame, 'vent-frame', vent);
                 const glow = new Geo({ vary: 0 });
-                for (const z of [-1.1, 0, 1.1]) glow.box(0, .45, z, r * 1.2, .12, .55, '#ffb347');
-                glow.mirror(m => m.box(r * .9, -.9, 0, .2, 1.2, 2.6, '#ff7a2a'));
-                entry.ventGlow = this.glowMesh(glow, 'vent-glow', vent, '#ffa03a', 1.5);
+                radiator(frame, glow, r);
+                entry.frame = this.mesh(frame, 'vent-frame', vent);
+                entry.ventGlow = this.glowMesh(glow, 'vent-glow', vent, '#ffb84c', 1.5);
                 entry.vent = vent;
                 this.part(ventIndex, vent, 3.0, new Vector3(0, .3, 0));
             }
@@ -51,51 +140,63 @@ export class Borer extends BossBase {
             this.segments.push(entry);
         }
 
-        // Head: armoured collar, three petals around the drill, the core inside.
+        // Head: scalloped collar, three hinged jaws, the double spiral and the molten core inside.
         const head = this.head = this.node('head');
         head.rotationQuaternion = new Quaternion();
         const r = radiusOf(0);
-        const collar = new Geo({ vary: .06, seed: 80 });
-        collar.loft([{ z: -2.8, w: r * 1.7, h: r * 1.7 }, { z: -.8, w: r * 2.2, h: r * 2.2 }, { z: .6, w: r * 2.1, h: r * 2.1 }], 8, HIDE,
-            { colors: (ring, face) => face === 5 || face === 6 ? BELLY : ring === 1 ? HIDE_DARK : HIDE });
+        const collar = new Geo({ vary: .04, seed: 80 });
+        collar.loft([{ z: -3.4, w: 6.7, h: 6.7 }, { z: -2.37, w: 9.16, h: 9.16 },
+            { z: -.47, w: 10.77, h: 10.77 }, { z: .5, w: 9.34, h: 9.34 }], 12, DARK,
+            { colors: (k, f) => k === 2 ? METAL : f % 2 ? OIL : BRONZE });
+        bearing(collar, .96, 4.65, 3.47, 1.37, GOLD, EDGE);
+        bearing(collar, 1.34, 3.47, 2.84, 1.22, METAL, STEEL);
+        const marker = new Geo({ vary: 0 });
+        for (let k = 0; k < 6; k++) {
+            const roll = k * THIRD / 2;
+            collar.at({ roll }, m => {
+                // Three scythe-shaped vanes between the jaws and three mounting blocks.
+                if (k % 2) {
+                    m.loft([{ z: -4.85, w: 0, h: 0, y: 7 }, { z: -1.35, w: 2.97, h: 2.82, y: 5.2 },
+                        { z: .96, w: 2.47, h: 1.75, y: 4.51 }, { z: 2.21, w: .5, h: .43, y: 3.91 }], 6,
+                        BRONZE, { colors: (j, f) => f === 1 ? GOLD : f < 3 ? COPPER : OIL });
+                    m.at({ y: 5.24, z: .47, pitch: .41 }, a => a.box(0, 0, 0, 1.5, 1.15, 2, OIL, { tx: .7, tz: .77 }));
+                } else {
+                    m.box(0, 4.55, -1.63, 3.13, 1.88, 2.67, METAL, { top: GOLD, tz: .71 });
+                    for (const z of [-2.7, -2.07, -1.44]) m.box(0, 5.44, z, 2.37, .37, .29, METAL);
+                }
+            });
+            if (k % 2) marker.at({ roll }, m => m.at({ y: 5.81, z: .74, pitch: .41 }, s => {
+                for (const z of [-.36, .29]) s.box(0, 0, z, .84, .15, .29, '#ff742c');
+            }));
+        }
         this.mesh(collar, 'collar', head, stage.flatShiny);
-        const mouth = new Geo({ vary: 0 });
-        mouth.at({ z: .7, pitch: Math.PI / 2 }, g => g.cylinder(0, 0, 0, r * .95, .3, 10, '#ff6a2a'));
-        this.mouthGlow = this.glowMesh(mouth, 'mouth', head, '#ff7a3a', 1.2);
+        this.glowMesh(marker, 'locator', head, '#ff722a', 1.1);
         this.petals = [0, 1, 2].map(k => {
             const hinge = this.node('petal' + k, head, new Vector3(0, 0, .6));
-            hinge.rotation.z = k * Math.PI * 2 / 3;
-            const leaf = this.node('leaf', hinge);
-            const g = new Geo({ vary: .05, seed: 84 + k });
-            // A curved wedge from the collar rim to the tip, covering a third of the cone.
-            const rim = r * 1.02, tip = 7.5;
-            const a0 = -Math.PI / 3 + .04, a1 = Math.PI / 3 - .04;
-            const p = (a, rad, z) => [Math.sin(a) * rad, Math.cos(a) * rad, z];
-            const inside = [0, 0, 2.5];
-            for (let s = 0; s < 3; s++) {
-                const u0 = a0 + (a1 - a0) * s / 3, u1 = a0 + (a1 - a0) * (s + 1) / 3;
-                g.quad(p(u0, rim, 0), p(u1, rim, 0), p(u1, rim * .45, tip * .6), p(u0, rim * .45, tip * .6), s === 1 ? RUST : PLATE, inside);
-                g.tri(p(u0, rim * .45, tip * .6), p(u1, rim * .45, tip * .6), [0, .2, tip], shade(PLATE, 1.15), inside);
-                g.quad(p(u0, rim * .8, 0), p(u1, rim * .8, 0), p(u1, rim * .3, tip * .58), p(u0, rim * .3, tip * .58), HIDE_DARK, [0, rim * 3, 2]);
-            }
-            g.at({ y: rim * .7, z: 2.2, pitch: .35 }, s => s.cone(0, .8, 0, .5, 2, 4, METAL));
+            hinge.rotation.z = k * THIRD;
+            const leaf = this.node('leaf', hinge, new Vector3(0, r, 0));
+            const g = new Geo({ vary: .04, seed: 84 + k });
+            shroud(g);
             this.mesh(g, 'petal', leaf, stage.flatShiny);
             return { hinge, leaf };
         });
-        // Part 3: the drill (spins), visible between the petals.
+
         this.drill = this.node('drill', head, new Vector3(0, 0, .8));
-        const drill = new Geo({ vary: .04, seed: 88 });
-        drill.at({ pitch: Math.PI / 2 }, g => {
-            g.cone(0, 4.2, 0, 2.6, 8.4, 8, '#8a8f9a');
-            for (let k = 0; k < 4; k++) g.at({ yaw: k * Math.PI / 2, y: 2.6 }, s => s.box(1.6, 0, 0, .5, 3.8, .6, '#d9a441', { tx: .3, tz: .3 }));
-        });
+        const drill = new Geo({ vary: .03, seed: 88 });
+        auger(drill);
         this.drillMesh = this.mesh(drill, 'drill', this.drill, stage.flatShiny);
         this.part(3, this.drill, 3.8, new Vector3(0, 0, 3.2));
-        // Part 4: the glowing core
         this.coreNode = this.node('core', head, new Vector3(0, 0, 1.6));
         const core = new Geo({ vary: 0 });
-        core.ico(0, 0, 0, 2.3, '#ffcf5a', { detail: 1 });
-        this.coreMesh = this.glowMesh(core, 'core', this.coreNode, '#ffb03a', 1.7);
+        core.ico(0, 0, 0, 2.58, '#ff4a19', { detail: 1, sz: .73 });
+        core.ico(0, 0, 1.16, 1.68, '#ffb221', { detail: 1, sz: .84 });
+        core.ico(0, 0, 2.29, .96, '#fff3a2', { detail: 1, sz: .56 });
+        this.coreMesh = this.glowMesh(core, 'core', this.coreNode, '#ffe973', 1.4);
+        const rotor = new Geo({ vary: .03 });
+        for (let i = 0; i < 9; i++) rotor.at({ roll: i * THIRD / 3 }, g => {
+            plate(g, [[-1.11, 2.91], [.31, 1.46], [.97, 1.51], [.52, 2.97]], 2.13, 2.25, BRONZE, GOLD);
+        });
+        this.rotor = this.mesh(rotor, 'rotor', this.coreNode);
         this.part(4, this.coreNode, 2.8);
         this.coreArmor = this.shield(this.coreNode, 3.4);
         this.shield(head, r * 1.05, new Vector3(0, 0, -1), this.hull);
@@ -163,7 +264,10 @@ export class Borer extends BossBase {
             if (seg.vent) {
                 const index = VENTS.indexOf(i);
                 seg.vent.setEnabled(hp[index] > 0);
-                seg.ventGlow.scaling.y = 1 + Math.sin(this.stage.time * 9 + i) * .3;
+                const beat = (phaseT - index * .8 + 2.5) % 2.5;
+                const pulse = ease((beat - 2) / .5) + 1 - ease(beat / .36);
+                seg.frame.position.y = seg.ventGlow.position.y = .58 * pulse;
+                seg.frame.rotation.x = seg.ventGlow.rotation.x = -.08 - pulse * .21;
             }
         });
         // Head: in front of segment 1, looking down at the squadron
@@ -172,14 +276,20 @@ export class Borer extends BossBase {
         const ahead = head.add(head.subtract(this.spine[1]));
         ahead.y -= .8;
         look(this.head, head, ahead);
-        this.drill.rotation.z = this.stage.time * (phase === 1 ? 9 : 4);
+        const beat = phaseT % 2.2;
+        const surge = ease(beat / .56) * (1 - ease((beat - .61) / .73));
+        this.drill.rotation.z = this.stage.time * 3 + (phase === 1 ? phaseT * 4.2 + surge : 0);
+        this.drillMesh.position.z = phase === 1 ? .75 + surge * .97 : 0;
         this.drill.setEnabled(hp[3] > 0 || phase < 1);
-        const open = phase >= 2 ? ease(phaseT / 1.2) : phase === 1 ? .12 + Math.sin(this.stage.time * 6) * .06 : 0;
-        for (const { leaf } of this.petals) leaf.rotation.x = -open * 1.1;
+        const heat = ease((phaseT % 2.7 - .36) / .7) * (1 - ease((phaseT % 2.7 - 1.09) / .6));
+        const open = phase >= 2 ? .4 + .69 * ease(info.opening / 1.2) + .13 * heat
+            : phase === 1 ? .1 + .3 * ease(info.opening / .48) + surge * .19 : .1 + Math.sin(this.stage.time * 3) * .022;
+        for (const { leaf } of this.petals) leaf.rotation.x = -open;
         this.coreArmor.radius = phase >= 2 ? 0 : this.coreArmor.baseRadius;
-        this.coreMesh.scaling.setAll(1 + Math.sin(this.stage.time * 8) * .08 * (phase >= 2 ? 1 : .3));
+        this.coreMesh.scaling.setAll(1 + Math.sin(this.stage.time * 8) * .045 + heat * .11);
+        this.rotor.rotation.z = -this.stage.time * 1.21 - heat * .77;
+        this.rotor.scaling.x = this.rotor.scaling.y = 1 + heat * .29;
         this.coreNode.setEnabled(phase >= 2 && (hp[4] > 0 || downT < 0));
-        this.mouthGlow.setEnabled(phase >= 1);
         this.refresh(this.def.bossDef.phases, phase, hp);
     }
 

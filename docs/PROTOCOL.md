@@ -15,7 +15,7 @@ mit denselben Formen (`LocalTransport` des MatGame-SDK). Spielprotokoll **3** (`
 | Methode | Argumente | Antwort |
 |---|---|---|
 | `List` | – | `RoomListing[]` `{ code, mode, mission, humans, returning, running }` – Lobbys, eigene laufende Partien, laufende Koop-/Zeitpartien mit Bot-Platz (Drop-in) |
-| `Create` | `mode` (`Campaign`·`Battle`·`Timed`), `mission` (0–3), `bots`, `ship` (0–2), `avatar`, `callsign` | `SeatInfo { slot, frame }` – eine Kampagnenmission nur, wenn sie in `unlocked` steht |
+| `Create` | `mode` (`Campaign`·`Battle`·`Timed`), `mission` (0–6), `bots`, `ship` (0–2), `avatar`, `callsign` | `SeatInfo { slot, frame }` – eine Kampagnenmission nur, wenn sie in `unlocked` steht |
 | `Join` | `code`, `ship`, `avatar`, `callsign` | `SeatInfo` – in der Lobby ein neuer Platz, in einer laufenden Kampagne/Zeitpartie übernimmt man einen Bot |
 | `Ship` | `ship` | `SeatInfo` (nur in der Lobby) |
 | `Start` | – | `SeatInfo` (nur der Staffelführer = kleinster verbundener Slot) |
@@ -69,6 +69,9 @@ Flags: `1` Feuer · `2` Boost · `4` Bremse · `8` Fassrolle · `16` Looping/Wen
 
 `VectorWings.Local` hostet denselben `Room` (Gast + Crew als Bots) und speichert `flight-progress.json` (`matches, cleared, bestScore, best: [[mission, score]], medals`).
 
-## Kampagnenwege
+In der iOS-App gibt es kein C#: Dort antwortet `src/client/net/local.js` (`VectorWingsPageLocal`) im Browser-Teil mit denselben Formen. Der Raum ist der `LoopbackRoom`, der Spielstand
+hat dieselben Felder und liegt im Speicher der Hülle unter `local.vectorwings` (MatGame docs/PROTOCOL.md „Offline in the page“). Wer `VectorWingsLocal` ändert, ändert `local.js` mit.
 
-`routes` in Levels.json: `[von, nach, bedingung]` (−1 = Heimatstation). `start` immer offen, `clear` wenn `von` geschafft ist, `medal` (geheimer Weg) mit der Medaille von `von`. Frei sind die Ziele offener Wege plus die vom Administrator freigeschalteten Missionen (`Pilot.Granted`, Admin → VectorWings → Spieler → Bearbeiten). `Levels.Unlocked` rechnet das auf dem Server, der Browser genauso.
+## Kampagnenfortschritt
+
+Die Reihenfolge der Einträge in `Levels.json` bestimmt die Kapitel. Ihre IDs beginnen bei 0 und bleiben für bestehende Spielstände stabil. `Levels.Unlocked` gibt das erste noch fehlende Kapitel, alle bereits geschafften Kapitel und explizite Freigaben (`Pilot.Granted`) zurück. Das gilt auch bei Lücken aus älteren Spielständen oder Koop-Beitritten. Medaillen ändern die Freischaltung nicht. Online und offline prüft `Create` den Zugriff auf Kampagnenmissionen. Der Browser verwendet dieselbe Reihenfolge für die Karte und die Vorschau.

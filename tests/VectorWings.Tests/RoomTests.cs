@@ -27,7 +27,7 @@ public sealed class RoomTests
     [Fact]
     public void LevelsLoadFromTheSharedJson()
     {
-        Assert.Equal(4, Levels.Missions.Count);
+        Assert.Equal(["river", "desert", "orbit", "city", "frost", "tempest", "caldera"], Levels.Missions.Select(m => m.Key));
         foreach (var mission in Levels.Missions)
         {
             Assert.Equal(Enumerable.Range(0, mission.Enemies.Length), mission.Enemies.Select(e => e.Id));
@@ -40,13 +40,18 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void CampaignWaysBranchAndTheMedalOpensTheShortcut()
+    public void CampaignAdvancesOneChapterAtATimeAndPreservesLegacyReplays()
     {
-        Assert.Equal([0], Levels.Unlocked([], [], []));
-        Assert.Equal([0, 1, 2], Levels.Unlocked([0], [], []));
-        Assert.Equal([0, 1, 2, 3], Levels.Unlocked([0], [0], []));
-        Assert.Equal([0, 1, 2, 3], Levels.Unlocked([0, 2], [], []));
-        Assert.Equal([0, 3], Levels.Unlocked([], [], [3, 9, -1]));
+        for (var count = 0; count <= Levels.Missions.Count; count++)
+        {
+            var cleared = Enumerable.Range(0, count);
+            Assert.Equal(Enumerable.Range(0, Math.Min(count + 1, Levels.Missions.Count)), Levels.Unlocked(cleared, []));
+        }
+        Assert.Equal([0, 1, 2], Levels.Unlocked([0, 2], []));
+        Assert.Equal([0, 1, 2, 3], Levels.Unlocked([0, 2, 3], []));
+        Assert.Equal([0, 1, 2, 3, 4], Levels.Unlocked([0, 2, 3, 1], []));
+        Assert.Equal([0, 3], Levels.Unlocked([], [3, 9, -1]));
+        Assert.Equal([0, 4], Levels.Unlocked([4, -1, 7], []));
     }
 
     [Fact]
@@ -170,23 +175,30 @@ public sealed class RoomTests
         Assert.Equal(3, Pilot(room, 1).Lives);
     }
 
-    [Fact]
-    public void TheBossFallsPhaseByPhaseAndTheMissionEndsAfterTheOutro()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void TheBossFallsPhaseByPhaseAndTheMissionEndsAfterTheOutro(int chapter)
     {
-        var room = Campaign();
+        var room = Campaign(chapter);
         room.Start("a");
-        var mission = Levels.Missions[0];
+        var mission = Levels.Missions[chapter];
         Until(room, mission.BossAt + Levels.BossIntro + .1);
         Assert.Equal("boss", room.Phase);
         var boss = room.Snapshot().Boss!;
         Assert.Equal(0, boss.Phase);
-        // The reactor (part 3) cannot be hit in phase 1.
-        room.Report("a", Hits(0, -4, 10));
-        Assert.Equal(boss.Max[3], room.Snapshot().Boss!.Hp[3]);
+        var core = mission.Boss.Phases[^1].Single();
+        room.Report("a", Hits(0, -1 - core, 10));
+        Assert.Equal(boss.Max[core], room.Snapshot().Boss!.Hp[core]);
         for (var phase = 0; phase < mission.Boss.Phases.Length; phase++)
         {
             foreach (var part in mission.Boss.Phases[phase])
-                while (room.Snapshot().Boss!.Hp[part] > 0)
+                while (room.Snapshot().Boss!.Hp[part] > 0 && room.State == "Playing" && room.Time < mission.BossAt + 120)
                 {
                     room.Report("a", Hits(0, -1 - part, 10));
                     Until(room, room.Time + .2);

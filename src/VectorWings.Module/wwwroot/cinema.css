@@ -1,0 +1,73 @@
+/* The film frame and its transport controls sit outside the combat HUD. */
+#cinema {
+    position: fixed; inset: 0; z-index: 12; overflow: hidden;
+    --bar: clamp(36px, 7.5vh, 86px);
+    background: linear-gradient(180deg, #030611 0 var(--bar), transparent var(--bar) 61%, #000412a6 87%, #030611 calc(100% - var(--bar))),
+        radial-gradient(ellipse at 50% 50%, transparent 54%, #0103129c);
+}
+#film-fade { position: absolute; inset: 0; background: #02040c; pointer-events: none }
+#cinema nav { position: absolute; top: env(safe-area-inset-top,0); right: max(2vw,env(safe-area-inset-right)); height: var(--bar); display: flex; align-items: center; gap: .6em }
+#cinema button {
+    background: transparent; color: #b4bed3; border: 0; cursor: pointer; font: 600 clamp(.78rem,1.66vh,1.2rem) var(--text);
+    padding: .48em .86em; border-radius: .25em; transition: background .2s, color .2s
+}
+#cinema button.focus, #cinema button:hover { color: #fff; background: #19263b }
+#film-progress { height: 2px; position: absolute; bottom: 0; left: 0; right: 0; background: #ff9a42; transform-origin: left center }
+#film-caption {
+    position: absolute; left: 5%; right: 5%; bottom: max(4.5vh, env(safe-area-inset-bottom)); text-align: center;
+    font: 600 clamp(1.05rem,3.55vh,2.4rem)/1.23 var(--text); text-shadow: 0 1px 5px #000, 0 2px 6px #000;
+    display: flex; flex-direction: column; align-items: center; gap: .28em; text-wrap: balance
+}
+#film-line { max-width: 39em }
+#film-speaker, #film-location small, #film-sub, #film-list small {
+    color: #ffab58; font: 800 .64em/1.1 var(--text); text-transform: uppercase; letter-spacing: .22em
+}
+#film-speaker:empty { display: none }
+#film-location {
+    position: absolute; top: calc(var(--bar) + 4vh); left: 5vw; padding: 5px 1em;
+    border-left: .14em solid var(--accent); display: grid; gap: .35em;
+    font: 700 clamp(.95rem,3vh,2.3rem) var(--text); text-shadow: 0 1px 4px #000, 0 1px 7px #000
+}
+#film-title {
+    position: absolute; top: 21%; width: 100%; text-align: center; display: grid; gap: 1.2vh; padding: 0 3vw;
+    font: 900 italic min(8vw,11vh) / 1 var(--display); letter-spacing: -.05em; text-shadow: 0 .06em .25em #030617
+}
+#film-title b { transform: skewX(-9deg) }
+#film-sub { font-size: .29em; color: #ffcb82 }
+#prompts kbd.pad.x { background: #187cf0 }
+#screen-films { background: linear-gradient(125deg,#070e23f5,#080b22dd) }
+.library { position: relative; margin: auto; width: min(94vw,1320px) }
+.library .title { margin: 0 0 .55em }
+.library .map-back { top: 0; right: 0 }
+#film-list { display: grid; grid-template-columns: repeat(4,1fr); gap: clamp(8px,1.4vw,16px) }
+#film-list button {
+    position: relative; isolation: isolate; display: flex; align-items: flex-start; justify-content: flex-end; flex-direction: column;
+    text-align: left; padding: .9em; gap: .33em; aspect-ratio: 1.45; color: white; border: 1px solid #7590b655; border-radius: 6px;
+    background: #101933 center/cover; font: 800 clamp(.95rem,1.45vw,1.4rem) var(--text); cursor: pointer
+}
+#film-list button::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(transparent 25%,#030714f7 95%); z-index: -1 }
+#film-list button.focus, #film-list button:hover:enabled { outline: 2px solid #ffbc65; outline-offset: 2px }
+#film-list button:disabled { opacity: .63; color: #a3aeca; cursor: default }
+#film-list button:disabled small { color: #9cacc6 }
+#film-list small { font-size: .58em }
+body[data-screen=result] #result { background: linear-gradient(#060d22a1,#050817b0), url(img/nebula.jpg) center/cover }
+@media (max-width: 800px) {
+    #film-list { grid-template-columns: repeat(2,1fr) }
+    #film-list button { aspect-ratio: 1.5; padding: .63em }
+}
+@media (max-aspect-ratio: 1/1) {
+    #cinema { --bar: 10vh }
+    #film-caption { bottom: 10vh; font-size: clamp(1.08rem,4.7vw,1.75rem); line-height: 1.32 }
+    #film-title { top: 27% }
+    #film-sub { font-size: .38em }
+}
+@media (max-width: 445px) {
+    #film-list button { aspect-ratio: 1.26 }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    #film-list { grid-template-columns: repeat(4,1fr); gap: 7px }
+    #film-list button { aspect-ratio: 1.55; padding: .55em; font-size: .79rem }
+    .library .title { font-size: 1.15rem; margin-bottom: 12px }
+    #film-caption { bottom: 4vh; font-size: clamp(.84rem,3.9vh,1.1rem) }
+    #film-location { top: calc(var(--bar) + 2vh); font-size: .86rem }
+}

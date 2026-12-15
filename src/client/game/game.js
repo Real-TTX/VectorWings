@@ -2,17 +2,19 @@
 // the deterministic enemies of the mission, every projectile, the boss, the camera direction and the reports to the room.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Rail } from '../rail.js';
+import { Convoy } from '../convoy.js';
 import { Level, LEVELS, PICKUP_BASE, DROP_BASE, DRONE_BASE, KINDS, hash } from '../level.js';
 import { THEMES } from '../worlds/themes.js';
 import { createWorld } from '../worlds/index.js';
 import { createBoss } from '../bosses/index.js';
-import { EnemyViews, PickupViews, ShipView, bombMesh } from '../render/actors.js';
+import { PickupViews, ShipView, bombMesh } from '../render/actors.js';
+import { EnemyViews } from '../render/enemy-views.js';
 import { TEAM } from '../render/models.js';
 import { PilotSim, FLAG } from './pilot.js';
 import { Cockpit } from '../render/cockpit.js';
-import { Bot } from './bots.js';
-import { SLOT_CREW, avatarOf } from '../hud.js';
-import { INTRO, BOSS_INTRO, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
+import { Bot, FORMATION } from './bots.js';
+import { avatarOf } from '../hud.js';
+import { INTRO, BOSS_INTRO, PHASE_BREAK, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
 
 const BOLT_SPEED = 180, BOLT_LIFE = 1.05, SHOT_LIFE = 6, BOMB_SPEED = 90, BOMB_RADIUS = 24, ARENA_BOMB_RADIUS = 20;
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
@@ -31,7 +33,7 @@ function segmentDistance2(ax, ay, az, bx, by, bz, px, py, pz) {
 }
 
 export class Game {
-    constructor(app, { frame, slot, send }) {
+    constructor(app, { frame, slot, send, previewCamera }) {
         this.app = app;
         this.stage = app.stage;
         this.hud = app.hud;
@@ -50,7 +52,10 @@ export class Game {
         this.level = this.def ? new Level(this.def) : null;
         this.world = createWorld(key, this.stage, { rail: this.rail, level: this.level, field: this.field });
         this.boss = this.def ? createBoss(key, this.stage, this.def) : null;
+        if (['river', 'city', 'tempest', 'caldera'].includes(key)) this.convoy = new Convoy(this.stage, this.rail, key);
         this.enemyViews = new EnemyViews(this.stage);
+        // Bake the folds before takeoff so a new wave never stalls a flying frame.
+        if (this.level) for (const kind of new Set(this.level.enemies.map(e => e.kind))) this.enemyViews.template(kind);
         this.cockpit = new Cockpit(this.stage, slot);
         this.pickupViews = new PickupViews(this.stage);
         this.pilots = new Map();
@@ -72,7 +77,7 @@ export class Game {
         this.serverAt = performance.now();
         this.report = this.emptyReport();
         this.reportAt = 0;
-        this.cameraMode = localStorage.getItem('vectorwings.camera') === 'cockpit' ? 'cockpit' : 'chase';
+        this.cameraMode = (previewCamera ?? localStorage.getItem('vectorwings.camera')) === 'cockpit' ? 'cockpit' : 'chase';
         this.cam = { eye: new Vector3(), look: new Vector3(), roll: 0, init: false };
         this.radioDone = new Set();
         this.shake = 0;
@@ -87,7 +92,7 @@ export class Game {
         this.applyFrame(frame);
         this.hud.show(true, this.mode);
         if (this.def && this.t < INTRO) {
-            this.hud.card('MISSION ' + (this.def.id + 1), this.def.name.toUpperCase() + ' · ' + this.def.subtitle, 'mission', 4.5);
+            this.hud.card('KAPITEL ' + (this.def.id + 1), this.def.name.toUpperCase() + ' · ' + this.def.subtitle, 'mission', 4.5);
             for (const [speaker, text] of this.def.intro) this.hud.comm(speaker, text);
         }
         this.audio.music(this.arena ? 'arena' : 'stage', key);
@@ -113,6 +118,8 @@ export class Game {
                 this.pilots.set(info.slot, p);
                 if (this.mode === 'Battle') p.view.setCores(info.cores);
             }
+            if (info.alive && p.alive && this.t >= p.invulnUntil &&
+                (info.shield < p.info.shield || info.cores < p.info.cores)) p.view.impact();
             p.info = info;
             const local = info.slot === this.slot || ((info.ai ?? info.bot) && this.driver);
             if (local && !p.sim) {
@@ -213,7 +220,10 @@ export class Game {
             river: ['', 'Die Bugkanonen sind hin – jetzt öffnet er den Raketenschacht!', 'Der Reaktor liegt frei! Alles drauf!'],
             desert: ['', 'Panzerung durchbrochen! Zielt auf den Bohrkopf!', 'Der Glutkern! Jetzt oder nie!'],
             orbit: ['', 'Geschütze aus! Das Hangartor öffnet sich!', 'Der Brückenkern ist offen – Feuer frei!'],
-            city: ['', 'Arme ab! Das Augenschild glüht – zerschießt es!', 'Das Kernauge! Zielt genau in die Mitte!']
+            city: ['', 'Arme ab! Das Augenschild glüht – zerschießt es!', 'Das Kernauge! Zielt genau in die Mitte!'],
+            frost: ['', 'Die Fräsen stehen! Zielt auf das Druckventil!', 'Die Schmelzkammer ist offen!'],
+            tempest: ['', 'Die Blitzfänger sind aus. Jetzt ins Sturmauge!', 'Feldkern im Visier. Holt ihn runter!'],
+            caldera: ['', 'Resonatoren stumm. Zerstört die beiden Drehringe!', 'Das Sendeherz liegt frei. Bringt ihn zum Schweigen!']
         };
         return lines[this.def?.key]?.[phase] ?? 'Nächste Phase!';
     }
@@ -230,7 +240,7 @@ export class Game {
             this.stage.flash = .4;
             if (!this.arena && p.info.lives <= 1 && !p.info.bot) this.hud.comm('mira', 'Wir haben dich verloren! Halt durch, wir schaffen das!', true);
         } else if (!this.arena && p.info.bot) {
-            this.hud.comm(SLOT_CREW[p.slot], 'Ich bin getroffen! Muss zur Reparatur!', true);
+            this.hud.comm(avatarOf(p.info, p.slot), 'Ich bin getroffen! Muss zur Reparatur!', true);
         }
     }
 
@@ -269,7 +279,7 @@ export class Game {
         const input = this.input.sample(dt);
         if (input.camera) this.toggleCamera();
         if (input.pause) this.app.pause?.(true);
-        this.updateEnemies(t, sRail);
+        this.updateEnemies(t, sRail, dt);
         this.updatePilots(dt, t, sRail, input);
         if (this.boss) this.updateBoss(t, sRail, dt);
         this.updateMissiles(dt, t, sRail);
@@ -278,6 +288,7 @@ export class Game {
         this.updateBombs(dt, t, sRail);
         this.updatePickups(t, sRail);
         if (!this.arena) this.radio(t);
+        this.convoy?.update(t, sRail, this.frame.boss?.down ?? -1);
         this.updateCamera(dt, t, sRail, own);
         this.world.update(this.arena ? 0 : this.cam.eye.z, t);
         this.fx.endProjectiles();
@@ -298,6 +309,7 @@ export class Game {
 
     enterPhase(phase, previous) {
         if (phase === 'bossIntro') {
+            this.input.touch.reset();
             this.hud.letterbox(true);
             this.hud.card('WARNUNG', 'Großes Ziel nähert sich', 'warning', 2.6);
             this.audio.play('alarm');
@@ -340,7 +352,7 @@ export class Game {
                 if (p.slot === this.slot) control = input;
                 else control = this.arena
                     ? p.bot.arena(dt, sim, { rivals: this.rivalsOf(p), t, threatened: false, bombs: p.info.bombs })
-                    : p.bot.rail(dt, sim, { enemies: enemyList, t, boss: this.phase === 'boss' ? this.boss?.rail : null, threat: this.shots.some(s => s.target === p.slot && s.d < 30) });
+                    : p.bot.rail(dt, sim, { enemies: enemyList, wing: this.pilots, t, boss: this.phase === 'boss' ? this.boss?.rail : null, threat: this.shots.some(s => s.target === p.slot && s.d < 30) });
                 sim.controlled = canControl && p.alive;
                 if (!this.arena && !canControl) this.autopilot(sim, p, t, dt);
                 const frozen = this.arena && this.phase === 'countdown';
@@ -365,7 +377,7 @@ export class Game {
 
     autopilot(sim, p, t, dt) {
         // Intro / boss intro / outro: the formation flies itself.
-        const formation = [[0, 10, 0], [-11, 8, 8], [11, 7, 7], [5, 13, 18]][p.slot % 4];
+        const formation = FORMATION[p.slot % 4];
         if (this.phase === 'outro') {
             const since = t - (this.frame.boss?.down ?? t);
             const away = since > 5 ? (since - 5) * 22 : 0;
@@ -419,9 +431,10 @@ export class Game {
         let yaw = st[3];
         if (!this.arena) yaw += this.rail.heading(sRail + st[2]);
         const ground = this.world.groundY ? this.world.groundY(position) : (this.def?.key === 'orbit' ? null : 0);
-        p.view.place(position, yaw, st[4], st[5], ground, st[6] & FLAG.BOOST ? 1 : 0);
+        const thrust = st[6] & FLAG.BOOST ? 1 : st[6] & FLAG.BRAKE ? -1 : 0;
+        const health = this.mode === 'Battle' ? p.info.cores / 3 : p.info.shield / p.info.maxShield;
         const invuln = (p.info.invuln || t < p.invulnUntil) && p.alive;
-        p.view.blink(!invuln || Math.floor(t * 14) % 2 === 0);
+        p.view.place(position, yaw, st[4], st[5], ground, thrust, clamp(1 - health, 0, 1), !!(st[6] & FLAG.CHARGE), invuln);
         if (p.slot === this.slot) p.view.setVisible(p.alive && this.cameraMode !== 'cockpit' || (p.alive && !this.controllable()));
     }
 
@@ -604,6 +617,7 @@ export class Game {
     damagePilot(p, amount, position, kind = 'hit') {
         if (this.t < p.invulnUntil || p.info.invuln) return;
         p.invulnUntil = this.t + .5;
+        p.view.impact();
         this.report.d.push([p.slot, amount]);
         this.fx.burst(position, 14, kind === 'scrape' ? '#ffd08a' : '#ff9a6a', 18);
         if (p.slot === this.slot) {
@@ -621,7 +635,7 @@ export class Game {
         return local === undefined ? room : Math.min(room, local);
     }
 
-    updateEnemies(t, sRail) {
+    updateEnemies(t, sRail, dt) {
         const list = [];
         const visible = new Set();
         if (this.level && this.phase !== 'bossIntro' && this.phase !== 'boss' && this.phase !== 'outro') {
@@ -631,21 +645,13 @@ export class Game {
                 if (!pose) continue;
                 list.push({ id: e.id, e, d: pose.d, x: pose.x, y: pose.y, pose });
                 visible.add(e.id);
-                const view = this.enemyViews.show(e.id, e.kind);
-                this.rail.toWorld(pose.s, pose.x, pose.y, view.root.position);
-                const heading = this.rail.heading(pose.s);
-                view.root.rotationQuaternion.copyFrom(QuaternionYPR(heading + pose.yaw, pose.pitch, pose.roll));
-                if (view.head) {
-                    const target = this.pilots.get(this.slot)?.cur;
-                    if (target) {
-                        const dx = target[0] - pose.x, dd = target[2] - pose.d;
-                        view.head.rotationQuaternion.copyFrom(QuaternionYPR(Math.atan2(dx, dd) - pose.yaw + Math.PI, 0, 0));
-                    }
+                let focus = this.slot;
+                if (e.site) {
+                    // Track the intended pilot through wind-up and recoil, including in co-op.
+                    const time = e.fireTimes.find(time => time >= t - .24 && time < t + 1.2);
+                    if (time !== undefined) focus = this.enemyTarget(e, time) ?? focus;
                 }
-                if (view.flash > 0) {
-                    view.flash -= .016;
-                    view.root.scaling.setAll(1 + view.flash * .6);
-                } else view.root.scaling.setAll(1);
+                this.enemyViews.place(e, pose, this.rail, t, dt, this.pilots.get(focus)?.cur, this.hp(e));
                 // Fire
                 for (const time of e.fireTimes) {
                     if (time > this.tPrev && time <= t && pose.d > 14 && pose.d < 170 && this.phase === 'stage') this.enemyFire(e, pose, time);
@@ -668,9 +674,12 @@ export class Game {
         return { d: p.cur[2], x: p.cur[0], y: p.cur[1] };
     }
 
+    enemyTarget(e, time) {
+        return this.targetSlot(e.id + Math.round(time * 10));
+    }
+
     enemyFire(e, pose, time) {
-        const k = e.id + Math.round(time * 10);
-        const target = this.targetSlot(k);
+        const target = this.enemyTarget(e, time);
         if (target === null) return;
         const aim = this.targetPos(target);
         const origin = { d: pose.d - 1.5, x: pose.x, y: pose.y + e.centerY };
@@ -734,6 +743,8 @@ export class Game {
         const hp = b?.hp ?? this.def.bossDef.parts.map(([, h]) => h);
         return {
             rail: this.rail, sRail, t, introU: intro, fightT: Math.max(0, t - fightStart), phase, phaseStart, phaseT: Math.max(0, t - phaseStart),
+            // Targets are already live during the ceasefire before the first volley.
+            opening: Math.max(0, t - phaseStart + (phase > 0 ? PHASE_BREAK : 0)),
             hp, max: b?.max ?? hp, downT: b?.down >= 0 ? t - b.down : -1
         };
     }
@@ -747,6 +758,7 @@ export class Game {
         if (!active || hidden) return;
         boss.pose(info);
         boss.tick(dt, info, this.fx);
+        boss.finish.update(boss.parts, dt, info);
         if (this.phase === 'boss' && info.downT < 0 && this.tPrev >= this.def.bossAt + BOSS_INTRO - .05) {
             boss.attacks(this.tPrev, t, info, shot => {
                 const origin = this.rail.fromWorld(shot.origin);
@@ -789,7 +801,8 @@ export class Game {
 
     bossDown() {
         this.hud.comms.length = 0;
-        this.hud.comm('mira', 'Er geht unter! Gute Arbeit, Staffel!', true);
+        const [speaker, line] = this.def.victory;
+        this.hud.comm(speaker, line, true);
         this.audio.music('clear', this.def.key);
         setTimeout(() => !this.disposed && this.hud.card('MISSION ERFÜLLT', this.def.name, 'clear', 4.5), 4200);
         setTimeout(() => !this.disposed && this.hud.letterbox(true), 3600);
@@ -1213,8 +1226,11 @@ export class Game {
                 this.railWorld(d + 1.4 + aim.s * 40, x + aim.x * 40, y + .55 + aim.y * 40, look);
                 roll = target[5] * .5;
             } else {
-                this.railWorld(d * .55 - 11.5, x * .62, y * .6 + 6.2, eye);
-                this.railWorld(d + 30, x * .8, y * .82 + 4.2, look);
+                // Follow the full braking travel. Keep room below the wings near
+                // the water and let the view widen as the ship surges forward.
+                const chaseHeight = y + 2.15 + Math.min(.5, (10 - y) * .22);
+                this.railWorld(Math.min(d, d * .68) - 9.8, x * .77, chaseHeight, eye);
+                this.railWorld(d + 30, x * .86, y * .84 + 4.4, look);
                 roll = target[5] * .1;
             }
             fov = 1 + (boosting ? .14 : 0) - (braking ? .06 : 0);
@@ -1254,8 +1270,9 @@ export class Game {
                     eye.copyFrom(ship).addInPlace(new Vector3(Math.sin(b) * 11, 2.5 + v * 3, Math.cos(b) * 11 + 4));
                     look.copyFrom(ship).addInPlace(new Vector3(0, 1, 10));
                 } else {
-                    this.railWorld(-10, 0, 8, eye);
-                    look.copyFrom(ship);
+                    this.railWorld(this.convoy ? -24 : -10, 0, 8, eye);
+                    if (this.convoy) this.railWorld(48, 0, 15, look);
+                    else look.copyFrom(ship);
                 }
                 roll = 0;
             }
@@ -1272,9 +1289,13 @@ export class Game {
         this.fov = (this.fov ?? 1) + (fov - (this.fov ?? 1)) * Math.min(1, dt * 4);
         this.stage.view(cam.eye, cam.look, cam.roll, this.fov);
         const inside = this.cameraMode === 'cockpit' && !!own?.alive && this.controllable();
-        this.cockpit.setVisible(inside);
-        if (inside && st) this.cockpit.update(st[5], st[4], t);
-        this.stage.setAberration(boosting ? 18 : 0);
+        if (inside !== this.cockpit.visible) {
+            this.cockpit.setVisible(inside);
+            this.hud.root.classList.toggle('cockpit', inside);
+        }
+        if (inside && st) this.cockpit.update(this, own, dt, t, sRail);
+        // Colour separation on the cockpit glass makes the digits unreadable.
+        this.stage.setAberration(boosting && !inside ? 18 : 0);
     }
 
     spectateState() {
@@ -1291,11 +1312,10 @@ export class Game {
     updateHud(t, own) {
         if (!own) return;
         const info = own.info, sim = own.sim;
-        const crew = avatarOf(info, this.slot);
-        this.hud.pilot({ crew, lives: info.lives, shield: info.shield, max: info.maxShield, bombs: info.bombs, laser: info.laser, score: info.score, hits: info.hits,
-            meter: sim?.meter ?? 1, overheat: sim?.overheat, boosting: sim?.boosting, charge: sim?.charge ?? 0, arena: this.arena, mode: this.mode, cores: info.cores });
-        this.hud.wing([...this.pilots.values()].filter(p => p.slot !== this.slot).map(p => ({ slot: p.slot, crew: avatarOf(p.info, p.slot), name: p.info.name,
-            ratio: this.mode === 'Battle' ? p.info.cores / 3 : p.info.shield / p.info.maxShield, alive: p.alive, out: p.info.out })));
+        this.hud.updateComm(t);
+        this.hud.roster(this.pilots, own, t, this.mode);
+        this.hud.pilot({ lives: info.lives, bombs: info.bombs, laser: info.laser, score: info.score, hits: info.hits,
+            meter: sim?.meter ?? 1, overheat: sim?.overheat, boosting: sim?.boosting, charge: sim?.charge ?? 0 });
         // Boss bar
         if (this.boss && this.frame.boss && (this.phase === 'boss' || this.phase === 'bossIntro')) {
             const b = this.frame.boss;
@@ -1306,7 +1326,7 @@ export class Game {
             const left = Math.max(0, COUNTDOWN + BATTLE_TIME - t);
             this.hud.timer(this.phase === 'countdown' ? String(Math.ceil(COUNTDOWN - t)) : Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'));
             const me = own.cur;
-            if (me) {
+            if (me && !this.cockpit.visible) {
                 const h = me[3], c = Math.cos(h), s = Math.sin(h);
                 this.hud.radar([...this.pilots.values()].filter(p => p !== own && p.alive && p.cur).map(p => {
                     const dx = p.cur[0] - me[0], dz = p.cur[2] - me[2], scale = Math.max(160, Math.hypot(dx, dz));
@@ -1325,7 +1345,7 @@ export class Game {
             }
         } else this.hud.timer('');
         // Reticles
-        const visible = own.alive && sim && this.controllable() && this.cameraMode !== 'cockpit' || (own.alive && this.cameraMode === 'cockpit' && this.controllable());
+        const visible = own.alive && this.controllable();
         if (sim && own.cur) {
             const aim = sim.aim();
             let near, far;
@@ -1346,9 +1366,8 @@ export class Game {
                 else if (this.lockTarget.type === 'pilot') { const c = this.pilots.get(this.lockTarget.slot)?.cur; if (c) position = v2.set(c[0], c[1], c[2]); }
                 if (position) { const s = this.stage.project(position); if (s.visible) lock = s; }
             }
-            this.hud.reticles(near, far, lock, visible);
+            this.hud.reticles(this.cockpit.visible ? far : near, far, lock, visible, this.cockpit.visible ? sim.charge : 0);
         } else this.hud.reticles({ visible: false }, {}, null, false);
-        this.hud.updateComm(t);
         this.audio.engine(own.alive && own.cur ? ((own.cur[6] & FLAG.BOOST) ? 1 : (own.cur[6] & FLAG.BRAKE) ? -1 : 0) : null);
     }
 
@@ -1372,10 +1391,11 @@ export class Game {
         this.hud.tags([]);
         this.world.dispose();
         this.boss?.dispose();
+        this.convoy?.dispose();
+        this.hud.root.classList.remove('cockpit');
         this.cockpit.dispose();
         for (const p of this.pilots.values()) p.view.dispose();
-        this.enemyViews.hideAll();
-        for (const t of this.enemyViews.templates.values()) { t.body.dispose(); t.glow?.dispose(); t.head?.dispose(); }
+        this.enemyViews.dispose();
         this.pickupViews.hideAll();
         for (const t of this.pickupViews.templates.values()) { t.body?.dispose(); t.glow.dispose(); }
         for (const b of this.bombs) b.mesh.dispose();

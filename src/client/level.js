@@ -1,7 +1,7 @@
 // The deterministic part of a mission: which enemy flies where at mission time t, when it fires, where the pickups lie.
 // Every client computes the same poses from Levels.json; the room only decides hit points, kills and pickups.
 // Enemy ids are the running number over all waves (the room numbers them the same way), pickups 5000+, drops 6000+id.
-import data from '../VectorWings.Core/Levels.json';
+import data from '../VectorWings.Core/Levels.json' with { type: 'json' };
 
 export const LEVELS = data;
 export const KINDS = data.kinds;
@@ -196,10 +196,9 @@ const PATTERNS = {
         life: 9,
         fires: e => { const p = hash(e.id) * 1.8; return [1.2 + p, 3.0 + p, 4.8 + p, 6.6 + p]; },
         pose(e, t, o) {
-            const spacing = e.opt.spacing ?? 12;
-            o.s = e.s0 + e.i * spacing;
-            o.x = e.x + (e.n > 1 ? Math.sin(e.i * 1.7) * 5 : 0) + (e.kind === 'tank' ? Math.sin(t * .6 + e.i) * 4 : 0);
-            o.y = e.y;
+            o.s = e.site.s;
+            o.x = e.site.x + (e.kind === 'tank' ? Math.sin(t * .6 + e.i) * 4 : 0);
+            o.y = e.site.y;
             o.yaw = Math.PI + (e.kind === 'tank' ? Math.cos(t * .6 + e.i) * .5 : 0);
             o.pitch = 0; o.roll = 0;
             return true;
@@ -221,11 +220,25 @@ const PATTERNS = {
     }
 };
 
+// A single anchor for the support, the rendered model and its hit volume.
+// The train runs down the centre of the desert, including during the last patrol.
+function groundSite(e, key) {
+    let x = e.x + (e.n > 1 ? Math.sin(e.i * 1.7) * 5 : 0);
+    if (key === 'desert') {
+        const side = Math.sign(e.x) || (e.i % 2 ? 1 : -1);
+        x = side * Math.max(Math.abs(x), e.kind === 'tank' ? 11 : 6.7);
+    }
+    const street = key === 'city' && e.y === 0;
+    const y = e.y + (street ? 0 : key === 'desert' ? .85 : .55);
+    return { s: e.s0 + e.i * (e.opt.spacing ?? 12), x, y, kind: e.kind, id: e.id };
+}
+
 export class Level {
     constructor(mission) {
         this.def = mission;
         this.speed = mission.speed;
         this.enemies = [];
+        this.grounds = [];
         this.byId = new Map();
         let id = 0;
         for (const [t, kind, pattern, count, x, y, opt = {}] of mission.waves) {
@@ -234,6 +247,10 @@ export class Level {
                 const e = { id, kind, pattern: spec, patternName: pattern, i, n: count, x, y, opt, hp: KINDS[kind].hp, score: KINDS[kind].score,
                     t0: t + spec.delay({ i, id, n: count, opt }), s0: mission.speed * (t + 3.4), radius: HIT_RADIUS[kind], centerY: CENTER_Y[kind] ?? 0 };
                 e.end = e.t0 + spec.life;
+                if (spec === PATTERNS.ground) {
+                    e.site = groundSite(e, mission.key);
+                    this.grounds.push(e.site);
+                }
                 e.fireTimes = spec.fires(e).map(time => e.t0 + time);
                 this.enemies.push(e);
                 this.byId.set(id, e);
@@ -242,8 +259,6 @@ export class Level {
         }
         this.pickups = mission.pickups.map(([t, kind, x, y], index) => ({ id: PICKUP_BASE + index, kind, t, s: mission.speed * t, x, y }));
         this.props = mission.props.map(([t, kind, x, y]) => ({ t, kind, s: mission.speed * t, x, y }));
-        this.grounds = this.enemies.filter(e => e.pattern.world && e.kind !== 'mine' && e.kind !== 'rock')
-            .map(e => { const o = {}; e.pattern.pose(e, 0, o); return { s: o.s, x: e.x + (e.n > 1 ? Math.sin(e.i * 1.7) * 5 : 0), y: e.y, kind: e.kind, id: e.id }; });
     }
 
     /** Pose of an enemy at mission time t; null before its start or after its end. `sRail` is the rail anchor at t. */

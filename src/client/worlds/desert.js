@@ -2,18 +2,19 @@
 // route (with the escorted train), cacti and rocks, mesas with hoodoo spires and the trestle bridges of the old line.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { ChunkStreamer, Geo, boulder, chunkRandom, finish, railPoint, shade, terrainStrip } from './common.js';
-import { fbm, noise2 } from '../render/kit.js';
+import { fbm, mix, noise2 } from '../render/kit.js';
+import { foundations, site } from './environment.js';
 import { THEMES } from './themes.js';
 
 // A touch warmer and clearer than the shared default.
 Object.assign(THEMES.desert, {
     sky: { top: '#3a3a8c', middle: '#a36aa0', horizon: '#ffb877', bottom: '#eaa47a' },
-    fog: { color: '#f0aa82', density: .0021 },
-    hemi: { sky: '#e6b6c8', ground: '#b0603c', intensity: .75 }
+    fog: { color: '#f6af94', density: .0031 },
+    hemi: { sky: '#f2c4dd', ground: '#99556a', intensity: .79 }
 });
 
 const STRATA = ['#b4553a', '#cf6a42', '#e08a55', '#c25d3d', '#eba36a', '#9c4632', '#d7774a'];
-const SAND = ['#e6b476', '#ddaa6a', '#eabd82', '#d9a263'];
+const SAND = ['#eabd82', '#d9a263'];
 const PLATEAU = ['#d49a5c', '#c88b4f', '#dca56a'];
 const CACTUS = '#5f8f4a', WOOD = '#6b4a33', IRON = '#4a4148';
 
@@ -23,30 +24,107 @@ function dune(s, x) {
 }
 
 function cliffBase(s, side) {
-    return 52 + fbm(s / 150, side * 4.3, 51) * 24;
+    return 54 + fbm(s / 78, side * 4.3, 51) * 23;
 }
 
 function cliffHeight(s, side) {
-    return 36 + fbm(s / 95, side * 7.9, 63) * 66;
+    return 22 + fbm(s / 81, side * 7.9, 63) * 66;
 }
 
 function profile(s, side) {
     const c = cliffBase(s, side), h = cliffHeight(s, side);
     const j = (k, a) => (noise2(s / 9, k * 5.1 + side * 17, 9) - .5) * a;
-    const xs = [0, 6, 13, 21, 30, 40];
-    const floor = xs.filter(x => x < c - 6).map(x => [x, dune(s, x * side)]);
+    // Wide scoured aprons and overhanging layers. Keep the stratum continuous
+    // around a bend rather than switching material within a pair of triangles.
+    const rib = (noise2(s / 17, side * 6.8, 41) - .5) * 13;
+    const shelf = c + rib;
+    const floor = [0, 6, 13, 21, 30, 39].map(x => [x, dune(s, x * side)]);
     return [
         ...floor,
-        [c - 4 + j(1, 2), 1.2 + j(2, .6)], [c + 1 + j(3, 2), h * .22 + j(4, 3)], [c + 4 + j(5, 2), h * .5 + j(6, 4)],
-        [c + 9 + j(7, 2), h * .78 + j(8, 3)], [c + 12 + j(9, 2), h + j(10, 2)], [c + 30 + j(11, 6), h + 2 + j(12, 2)],
-        [c + 75 + j(13, 10), h + 10 + j(14, 6)], [c + 170, h + 26]
+        [c - 11, 2.2 + j(1, 2)], [shelf - 4, h * .17 + j(2, 2)], [shelf - 3, h * .31 + j(3, 3)],
+        [shelf + 1, h * .37], [shelf + 1.5, h * .43], [shelf + 7, h * .45],
+        [c + 10 + j(4, 3), h * .66], [c + 9 + j(5, 2), h * .71], [c + 15 + j(6, 3), h * .74],
+        [c + 16 + j(7, 3), h], [c + 50, h + 1], [c + 120, h + 9]
     ].map(([x, y]) => [x * side, y]);
 }
 
-function color(y, flat, s, i) {
-    if (y < 2.2) return flat > .9 ? SAND[(i + Math.floor(s / 7)) % SAND.length] : shade(SAND[1], .92);
-    if (flat > .82) return PLATEAU[Math.floor(Math.abs(y * 3) + i) % PLATEAU.length];
-    return STRATA[Math.floor(Math.abs(y) / 6.5) % STRATA.length];
+const CLIFF = ['#d58a57', '#ae5945', '#884144', '#c3694d', '#df875d', '#efa36b',
+    '#b15a46', '#8b4040', '#ed965e', '#da7045', '#ffb371', '#e58d63'];
+
+function color(_y, _flat, s, i) {
+    if (i >= 5) return CLIFF[i - 5];
+    const wind = noise2(s / 41, i * .72 + s / 75, 43);
+    return mix(SAND[0], SAND[1], Math.min(1, wind + (i > 3 ? .22 : 0)));
+}
+
+// Freestanding buttes are deliberately asymmetric, with a windward scar
+// under the cap, and retreat in size toward the next railway stop.
+function butte(g, size, h, r) {
+    const shift = (r() - .5) * .43;
+    const tiers = [[-3, 1.18], [.18 * h, .86], [.34 * h, .82], [.39 * h, .65], [.69 * h, .58],
+        [.76 * h, .48], [.9 * h, .43], [.93 * h, .51], [h, .48]];
+    g.at({ sz: 1.19 + r() * .52 }, b => {
+        for (let i = 1; i < tiers.length; i++) {
+            const [y, a] = tiers[i - 1], [top, z] = tiers[i];
+            b.cylinder(0, (top + y) / 2, 0, size * a, top - y, 7,
+                ['#cb8052', '#b65642', '#8f4640', '#e88a55', '#bc5c3c', '#d46942', '#a04d42', '#f99158'][i - 1],
+                { radiusTop: size * z, capBottom: false, capTop: i === 8, top: '#ffc480' });
+        }
+        b.ico(size * shift, .08 * h, size * .96, size * .5, '#a8503e', { sy: .76 });
+    });
+}
+
+const BLUE = '#168e99', TEAL = '#165064', IVORY = '#ffe2ae', SHADE = '#4c3541';
+
+function pumpWheel(stage) {
+    const wheel = new Geo({ vary: .035 });
+    for (let k = 0; k < 10; k++) wheel.at({ roll: k * Math.PI / 5 }, g => {
+        g.box(0, 3, 0, .28, 6, .35, SHADE);
+        g.box(0, 6, 0, 1.24, 4.5, .47, IVORY, { tx: 2, front: '#ccfafa' });
+        g.box(0, 8.31, 0, 2.52, .78, .5, '#ff5334');
+    });
+    wheel.at({ pitch: Math.PI / 2 }, g => g.cylinder(0, 0, 0, 1.4, 1.6, 8, TEAL));
+    const mesh = wheel.build('pump-wheel', stage.scene, stage.flat);
+    mesh.setEnabled(false);
+    return mesh;
+}
+
+function waystation(geo, spot, pump, type) {
+    let rotor;
+    geo.at(spot, g => {
+        // Raised platforms and flat-roofed sandstone dwellings.
+        g.box(0, -.6, 0, 23, 3.6, 41, '#945249', { top: '#c27a53', tx: .91, tz: .95 });
+        for (let j = -1; j <= 1; j++) {
+            const h = (j === 0 ? 8 : 5) + type;
+            const z = j * 11;
+            g.box(3, 1 + h / 2, z, 12, h, 10.7, '#c5744e', { tx: .95 });
+            g.box(3, h + 1, z, 12.6, .6, 11.1, IVORY);
+            g.box(3, h + 2.2, z, 6, 2, 6, '#d58a62');
+            g.box(3, h + 3.3, z, 6.5, .5, 6.4, TEAL);
+            g.box(-3, 3, z, .24, 4, 5, SHADE);
+            g.box(-4.3, 5, z, 4.5, .36, 9.5, j === 0 ? IVORY : BLUE, { shiftX: .5, shiftZ: -.17 });
+            for (const dz of [-3.6, 3.6]) g.box(-6, 3.1, z + dz, .25, 4.2, .25, WOOD);
+            g.box(3, h - 1, z - 5.32, 7, 1.4, .18, TEAL);
+        }
+        if (type === 1) {
+            for (const z of [-2, 2]) g.box(-7.3, 12, z, .78, 22, .78, SHADE, { shiftZ: -.88 * z });
+            rotor = pump.createInstance('wind-pump');
+            rotor.position.set(...g.point([-7.3, 23, -1.3]));
+            rotor.rotation.y = spot.yaw + spot.sx * .52;
+        } else {
+            // Painted water tower, funnel and tapering copper roof.
+            for (const z of [-2.4, 2.4]) for (const x of [-2.4, 2.4]) {
+                g.box(x, 15, z, .7, 12, .7, SHADE, { shiftX: -.32 * x, shiftZ: -.32 * z });
+            }
+            g.cylinder(0, 19, 0, 2.7, 3.8, 10, TEAL, { radiusTop: 5.5 });
+            g.cylinder(0, 24.3, 0, 5.5, 7, 10, BLUE);
+            for (const y of [21.4, 26.9]) g.cylinder(0, y, 0, 5.68, .71, 10, IVORY);
+            g.cylinder(0, 29, 0, 6.2, 2.9, 10, '#b75135', { radiusTop: 1.4, top: IVORY });
+            g.box(0, 32, 0, .4, 4, .4, SHADE);
+            g.box(1.95, 33.2, 0, 4, 1.5, .24, '#ff5236', { shiftX: -.5 });
+        }
+    });
+    return rotor;
 }
 
 function cactus(geo, x, y, z, size, random) {
@@ -103,17 +181,40 @@ function bridge(geo, rail, prop) {
         g.box(0, deck + 1.2, 0, 190, 2.4, 6, '#8a5a3c', { top: '#6e4a34' });
         g.box(0, deck + 2.55, -1.1, 190, .3, .25, IRON);
         g.box(0, deck + 2.55, 1.1, 190, .3, .25, IRON);
-        // Truss below the deck
-        for (let x = -84; x <= 84; x += 12) {
-            g.at({ x, y: deck - 1.6, z: 0, roll: .55 }, b => b.box(0, 0, -2.6, .5, 7, .5, '#5a3a2a'));
-            g.at({ x, y: deck - 1.6, z: 0, roll: -.55 }, b => b.box(0, 0, 2.6, .5, 7, .5, '#5a3a2a'));
+        // Old freight trestle and the abandoned ore cars on the high line.
+        g.box(0, deck + .42, -3.08, 163, .51, .38, TEAL);
+        for (let x = -72; x <= 72; x += 12) {
+            g.box(x, deck + 2.77, -2.82, .25, 2.3, .32, SHADE);
+            if (Math.abs(x) < 14) continue;
+            const y = deck - 2.2;
+            g.box(x, y, -2.56, 12, 4.4, .52, '#95563b');
+            for (const sign of [-1, 1]) {
+                g.at({ x: x + sign * 3, y, z: -2.9, roll: -.94 * sign }, b =>
+                    b.box(0, 0, 0, .73, 7.61, .65, SHADE));
+            }
         }
-        g.box(0, deck - 4.6, 0, 190, .5, .6, '#5a3a2a');
+        g.box(0, deck + 3.78, -2.8, 151, .35, .39, SHADE);
+        for (const side of [-1, 1]) {
+            g.box(side * 46, deck - 4.6, 0, 56, .5, 6, SHADE);
+            for (let j = 0; j < 3; j++) {
+                const x = side * (26 + j * 10);
+                g.box(x, deck + 3.4, 0, 9.5, 1.24, 3.3, SHADE);
+                g.box(x, deck + 5.67, 0, 7.3, 3.49, 3.5, j === 1 ? TEAL : '#a73839', { tx: 1.28 });
+                g.box(x, deck + 7.31, 0, 9.45, .55, 3.8, IVORY);
+            }
+            const x = side * LEG_X;
+            g.box(x, deck + 1.32, -3.28, 4.3, 3.2, .62, TEAL, { top: IVORY });
+            for (const k of [-1, 1]) g.box(x + k * 1.17, deck + 1.36, -3.68, .68, 2.32, .25, IVORY, { shiftX: .92 * side });
+        }
         // Legs: two inside the flight lane, more outside
         for (const x of [-LEG_X, LEG_X, -40, 40, -68, 68]) {
             g.box(x, deck / 2 - .5, -2.2, 1.4, deck + 1, 1.4, '#7a4c34', { top: '#6e4a34' });
             g.box(x, deck / 2 - .5, 2.2, 1.4, deck + 1, 1.4, '#7a4c34', { top: '#6e4a34' });
             g.box(x, deck * .45, 0, 1, 1, 5.4, '#5a3a2a');
+            for (const y of [2.4, deck * .51, deck - 1.2]) {
+                g.box(x, y, 0, 1.8, .87, 6.35, TEAL, { top: BLUE });
+                g.box(x, y, -3.21, 1.6, .48, .2, IVORY);
+            }
             g.box(x, -1, 0, 4.2, 2.5, 7, STRATA[2], { top: PLATEAU[1] });
         }
     });
@@ -151,6 +252,12 @@ function buildTrain(stage) {
         for (const z of [-2.6, 0, 2.6]) for (const x of [-1.52, 1.52]) wagon.box(x, 2.6, z, .05, .9, 1.6, '#2b3550');
         wagon.box(0, 1.2, 0, 3.1, .3, 8.3, '#c9503a');
         wagon.box(0, .5, 0, 2.2, .7, 7.4, '#2a2a30');
+        for (const x of [-.78, .78]) {
+            wagon.box(x, 2.6, -4.13, 1.04, .98, .15, '#1b324c');
+            wagon.box(x, 1.34, -4.22, .39, .33, .29, '#ffbe3a');
+        }
+        wagon.box(0, 3.99, 0, 1.88, .33, 3.49, TEAL, { tx: .76 });
+        for (let j = -1; j <= 1; j++) wagon.box(0, 4.2, j, 1.45, .18, .4, '#151e31');
         cars.push(wagon.build('train-wagon', stage.scene, stage.flatShiny));
     }
     for (const car of cars) car.rotationQuaternion = new Quaternion();
@@ -163,18 +270,35 @@ export function createDesert(stage, { rail, level }) {
     const bridges = level.props.filter(p => p.kind === 'bridge');
     // Every other mesa puts a sandstone spire into the lane.
     const spires = mesas.filter((_, i) => i % 2 === 0).map((m, i) => ({ s: m.s + 14, x: i % 2 ? -10 : 9, r: 3.4, h: 34 }));
+    const pump = pumpWheel(stage);
     const streamer = new ChunkStreamer(stage, {
         length: 60,
         build(k, s0, s1) {
             const geo = new Geo({ vary: .07, seed: seed + k });
             const random = chunkRandom(seed, k);
+            const moving = [];
             for (const side of [-1, 1]) {
                 terrainStrip(geo, rail, s0, s1, 6, s => profile(s, side), color, side);
-                for (let i = 0; i < 7; i++) {
+                const r = chunkRandom(seed + 83 * side, k);
+                const s = s0 + 30;
+                const reserved = [...bridges, ...mesas].some(m => Math.abs(m.s - s) < 52);
+                const district = (k + (side < 0 ? 4 : 0) + 99) % 9;
+                if (!reserved && (district === 0 || district === 1)) {
+                    const spot = { ...site(rail, s, side * 37), sx: side };
+                    moving.push(waystation(geo, spot, pump, district + 1));
+                } else if (!reserved && r() < .77) {
+                    const spot = site(rail, s, side * (43 + r() * 8));
+                    geo.at(spot, g => {
+                        const h = 16 + r() ** 2 * 64;
+                        butte(g, 9 + r() * 6, h, r);
+                        if (r() > .38) g.at({ x: side * 7, z: -16 }, b => butte(b, 7, h * .61, r));
+                    });
+                }
+                for (let i = 0; i < 6; i++) {
                     const s = s0 + random() * (s1 - s0);
                     const c = cliffBase(s, side);
                     const top = random() < .35;
-                    const x = top ? c + 16 + random() * 55 : 22 + random() * Math.max(1, c - 28);
+                    const x = top ? c + 22 + random() * 20 : 23 + random() * 6;
                     const y = top ? cliffHeight(s, side) + 1.5 : dune(s, x * side);
                     const p = railPoint(rail, s, side * x, y);
                     const roll = random();
@@ -191,11 +315,7 @@ export function createDesert(stage, { rail, level }) {
                 }
             }
             track(geo, rail, s0, s1);
-            for (const ground of level.grounds) {
-                if (ground.s < s0 || ground.s >= s1) continue;
-                const p = railPoint(rail, ground.s, ground.x, 0);
-                geo.cylinder(p[0], -1.1, p[2], 3.6, 2.6, 7, STRATA[2], { radiusTop: 3.0, top: PLATEAU[1] });
-            }
+            foundations(geo, rail, level, s0, s1, STRATA[2], '#aa8774', '#ffc350');
             mesas.forEach((m, i) => {
                 if (m.s < s0 || m.s >= s1) return;
                 const r = chunkRandom(seed + 7, i);
@@ -206,7 +326,7 @@ export function createDesert(stage, { rail, level }) {
             });
             for (const spire of spires) if (spire.s >= s0 && spire.s < s1) hoodoo(geo, railPoint(rail, spire.s, spire.x, 0), spire.r, spire.h);
             for (const b of bridges) if (b.s >= s0 && b.s < s1) bridge(geo, rail, b);
-            return [finish(geo, 'desert' + k, stage)];
+            return [finish(geo, 'desert' + k, stage), ...moving];
         }
     });
     const train = buildTrain(stage);
@@ -232,6 +352,9 @@ export function createDesert(stage, { rail, level }) {
         },
         update(sCam) {
             streamer.update(sCam);
+            for (const chunk of streamer.chunks.values()) {
+                for (let i = 1; i < chunk.length; i++) chunk[i].rotation.z = stage.time * .94;
+            }
             // The train rolls along with the squadron, a little ahead.
             // The train halts before the worm breaches; the squadron flies on over it.
             const front = Math.min(sCam + 120, haltAt);
@@ -244,6 +367,7 @@ export function createDesert(stage, { rail, level }) {
         },
         dispose() {
             streamer.dispose();
+            pump.dispose();
             for (const car of train) car.dispose();
         }
     };

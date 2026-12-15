@@ -6,6 +6,13 @@ export const FLAG = { FIRE: 1, BOOST: 2, BRAKE: 4, ROLL: 8, LOOP: 16, CHARGE: 32
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+// Releasing or reversing the stick should arrest drift faster than accelerating.
+function railResponse(current, target, dt, touchSteer) {
+    if (!touchSteer) return Math.min(1, dt * 5.5);
+    const braking = current * target <= 0 || Math.abs(target) < Math.abs(current);
+    return 1 - Math.exp(-dt * (braking ? 15 : 9));
+}
 export const ROLL_TIME = .55, LOOP_TIME = 1.75, UTURN_TIME = 1.5;
 
 export class PilotSim {
@@ -69,6 +76,10 @@ export class PilotSim {
             actions.fire = true;
             this.muzzle = 1 - this.muzzle;
         }
+        if (input.cancelCharge) {
+            this.charged = this.charging = false;
+            this.charge = 0;
+        }
         if (canFire && input.charge) {
             this.charging = true;
             this.charge = Math.min(1, this.charge + dt / (.85 - this.spec.agility * .3));
@@ -90,11 +101,11 @@ export class PilotSim {
             this.loopT = 0; this.loopY = this.y; this.loopD = this.d; this.meter -= .35; actions.looped = true;
         }
         let tx = input.x * lat;
-        if (this.tilt && Math.sign(input.x) === Math.sign(this.tilt)) tx *= 1.55;
+        if (input.tilt && Math.sign(input.x) === input.tilt) tx *= 1.55;
         if (this.rollT >= 0) tx += this.rollDir * 13;
         const ty = input.y * vert;
-        this.vx += (tx - this.vx) * Math.min(1, dt * 5.5);
-        this.vy += (ty - this.vy) * Math.min(1, dt * 5.5);
+        this.vx += (tx - this.vx) * railResponse(this.vx, tx, dt, input.touchSteer);
+        this.vy += (ty - this.vy) * railResponse(this.vy, ty, dt, input.touchSteer);
         this.x += this.vx * dt;
         if (Math.abs(this.x) > xMax) { this.x = Math.sign(this.x) * xMax; this.vx *= .3; }
         if (this.loopT >= 0) {
@@ -108,8 +119,10 @@ export class PilotSim {
             this.y += this.vy * dt;
             if (this.y > yMax) { this.y = Math.max(yMax, this.y - dt * 20); this.vy = Math.min(0, this.vy); }
             if (this.y < yMin) { this.y = yMin; this.vy = Math.max(0, this.vy); }
-            const target = this.boosting ? 10 : this.braking ? -8 : 0;
-            this.d += (target - this.d) * Math.min(1, dt * 1.9);
+            if (this.controlled) {
+                const target = input.formationD ?? (this.boosting ? 10 : this.braking ? -8 : 0);
+                this.d += (target - this.d) * Math.min(1, dt * 1.9);
+            }
         }
         this.yaw = this.vx / lat * .42;
         this.aimUp = this.vy / vert * .3;
@@ -151,10 +164,10 @@ export class PilotSim {
             if (u >= 1) { this.uturnT = -1; this.loopAngle = 0; }
         } else {
             const turn = 1.45 + .7 * this.spec.agility;
-            const rate = input.x * turn * (this.tilt && Math.sign(input.x) === Math.sign(this.tilt) ? 1.6 : 1);
+            const rate = input.x * turn * (input.tilt && Math.sign(input.x) === input.tilt ? 1.6 : 1);
             this.heading += rate * dt;
             const climbTarget = input.y * .85;
-            this.climb += (climbTarget - this.climb) * Math.min(1, dt * 3.2);
+            this.climb += (climbTarget - this.climb) * (input.touchSteer ? 1 - Math.exp(-dt * 8) : Math.min(1, dt * 3.2));
             this.py += Math.sin(this.climb) * this.speed * dt;
         }
         const strafe = this.rollT >= 0 ? this.rollDir * 14 : 0;

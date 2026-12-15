@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 506 148" role="img" aria-label="Vector Wings">
+  <defs>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".38" stop-color="#f8fcff"/><stop offset=".40" stop-color="#c1d9ff"/><stop offset=".51" stop-color="#fff"/><stop offset=".86" stop-color="#effaff"/><stop offset="1" stop-color="#b9d6ff"/>
+    </linearGradient>
+    <linearGradient id="ember" x1="0" y1="1" x2=".95" y2=".1">
+      <stop stop-color="#eb4919"/><stop offset=".55" stop-color="#ff8832"/><stop offset="1" stop-color="#ffdf79"/>
+    </linearGradient>
+    <g id="type" fill-rule="evenodd">
+      <path d="M0 5H26L46 50 71 5H98L56 70H31Z"/>
+      <path d="M98 14H158V27H113V35H151V47H113V56H158V70H94V18Z"/>
+      <path d="M174 14H230L226 28H184L181 31V53L184 56H228V70H174L162 58V26Z"/>
+      <path d="M233 14H298V28H275V70H255V28H233Z"/>
+      <path d="M311 14H358L370 26V58L358 70H311L299 58V26ZM323 28L319 32V52L323 56H347L351 52V32L347 28Z"/>
+      <path d="M375 14H434L443 23V42L434 51H429L447 70H422L403 49V39H422L424 37V30L422 28H395V70H375Z"/>
+      <path d="M82 80H105L112 113L129 88H145L156 113L169 80H191L166 138H146L135 113L119 138H98Z"/>
+      <path d="M194 82H214V138H194Z"/>
+      <path d="M221 82H242L273 113V82H292V138H272L240 107V138H221Z"/>
+      <path d="M310 82H370L364 96H322L318 100V120L322 124H350V116H333V105H369V131L362 138H310L298 126V94Z"/>
+      <path d="M384 82H448L442 96H397L395 98V103L397 105H434L444 115V128L434 138H372L378 124H422L424 122V117L422 115H385L375 105V91Z"/>
+    </g>
+  </defs>
+  <g transform="translate(2 2) skewX(-19) scale(.876 1)">
+    <use href="#type" y="6" fill="#041433"/>
+    <use href="#type" y="3" fill="#557cb3"/>
+    <use href="#type" fill="url(#metal)"/>
+  </g>
+  <path d="M368 79L416 31 505 1 437 59 368 108 399 66Z" fill="url(#ember)"/>
+  <path d="M368 79L416 31 505 1 413 51Z" fill="#ffb542"/>
+  <path d="M368 108L399 66 431 57 505 1 437 59Z" fill="#dd5118"/>
+  <path d="M368 79L411 46 505 1 427 54 399 66Z" fill="#ff8a2c"/>
+</svg>

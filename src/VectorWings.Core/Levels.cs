@@ -16,38 +16,31 @@ public sealed record MissionSpec(int Id, string Key, string Name, string Subtitl
 
 public sealed record ArenaSpec(string Name, string[] Pickups, double Respawn);
 
-/// <summary>A way on the campaign map: from mission (-1 = the home station) to mission, open when the start is cleared ("clear"),
-/// its medal is won ("medal", a secret way) or always ("start").</summary>
-public sealed record RouteSpec(int From, int To, string Condition);
-
 /// <summary>Levels.json, shared with the browser part: waves, pickups and bosses of the missions and the arena.</summary>
 public static class Levels
 {
     public const int PickupBase = 5000, DropBase = 6000, DroneBase = 100000;
     public const double Intro = 6, BossIntro = 7, Outro = 9, Countdown = 4, BattleTime = 180;
 
-    private static readonly Lazy<(MissionSpec[] Missions, ArenaSpec Arena, RouteSpec[] Routes)> Data = new(Load);
+    private static readonly Lazy<(MissionSpec[] Missions, ArenaSpec Arena)> Data = new(Load);
 
     public static IReadOnlyList<MissionSpec> Missions => Data.Value.Missions;
     public static ArenaSpec Arena => Data.Value.Arena;
-    public static IReadOnlyList<RouteSpec> Routes => Data.Value.Routes;
 
-    /// <summary>The missions a pilot may fly: reached over an open way, or granted by an administrator.</summary>
-    public static int[] Unlocked(IEnumerable<int> cleared, IEnumerable<int> medals, IEnumerable<int> granted)
+    /// <summary>Keep replays and grants, including old branching saves. Only the first missing chapter advances the story.</summary>
+    public static int[] Unlocked(IEnumerable<int> cleared, IEnumerable<int> granted)
     {
-        var done = cleared.ToHashSet();
-        var gold = medals.ToHashSet();
-        var open = granted.Where(m => m >= 0 && m < Missions.Count).ToHashSet();
-        foreach (var route in Routes)
-            if (route.Condition == "start" || (route.Condition == "clear" && done.Contains(route.From)) || (route.Condition == "medal" && gold.Contains(route.From)))
-                open.Add(route.To);
+        var open = cleared.Where(m => m >= 0 && m < Missions.Count).ToHashSet();
+        for (var i = 0; i < Missions.Count; i++)
+            if (open.Add(i)) break;
+        open.UnionWith(granted.Where(m => m >= 0 && m < Missions.Count));
         return open.Order().ToArray();
     }
 
     public static string NameOf(int mission) =>
         mission >= 0 && mission < Missions.Count ? Missions[mission].Name : Arena.Name;
 
-    private static (MissionSpec[], ArenaSpec, RouteSpec[]) Load()
+    private static (MissionSpec[], ArenaSpec) Load()
     {
         using var stream = typeof(Levels).Assembly.GetManifestResourceStream("VectorWings.Levels")
                            ?? throw new InvalidOperationException("Levels.json is not embedded.");
@@ -77,16 +70,17 @@ public static class Levels
                 parts.Select(part => part[0].GetString()!).ToArray(),
                 parts.Select(part => part[1].GetInt32()).ToArray(),
                 boss.GetProperty("phases").EnumerateArray().Select(phase => phase.EnumerateArray().Select(index => index.GetInt32()).ToArray()).ToArray());
-            var briefing = mission.GetProperty("intro")[0][1].GetString() ?? "";
+            if (mission.GetProperty("id").GetInt32() != missions.Count)
+                throw new InvalidOperationException("Mission IDs must follow chapter order.");
+            var briefing = mission.GetProperty("brief").GetString()!;
             missions.Add(new MissionSpec(mission.GetProperty("id").GetInt32(), mission.GetProperty("key").GetString()!,
                 mission.GetProperty("name").GetString()!, mission.GetProperty("subtitle").GetString()!,
                 mission.GetProperty("bossAt").GetDouble(), mission.GetProperty("medal").GetInt32(), enemies.ToArray(), pickups, spec, briefing));
         }
         var arena = root.GetProperty("arena");
-        var routes = root.GetProperty("routes").EnumerateArray().Select(r => new RouteSpec(r[0].GetInt32(), r[1].GetInt32(), r[2].GetString()!)).ToArray();
         return (missions.ToArray(), new ArenaSpec(arena.GetProperty("name").GetString()!,
             arena.GetProperty("pickups").EnumerateArray().Select(pickup => pickup[0].GetString()!).ToArray(),
-            arena.GetProperty("respawn").GetDouble()), routes);
+            arena.GetProperty("respawn").GetDouble()));
     }
 }
 

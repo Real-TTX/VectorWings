@@ -1,17 +1,19 @@
 // The flight instruments (DOM over the canvas): pilot card, wing, score, boss bar, radio, reticles, title cards, radar.
+import { PilotCard, Portrait, expression, radioFrame } from './crew-hud.js';
+
 export const SLOT_CREW = ['mira', 'brakk', 'sola', 'pip'];
 export const CREW = {
-    mira: { name: 'Mira', role: 'Staffelführerin', image: 'img/crew/mira.svg' },
-    brakk: { name: 'Brakk', role: 'Schütze', image: 'img/crew/brakk.svg' },
-    sola: { name: 'Sola', role: 'Aufklärerin', image: 'img/crew/sola.svg' },
-    pip: { name: 'Pip', role: 'Navigator', image: 'img/crew/pip.svg' },
-    rico: { name: 'Rico', role: 'Waschbär', image: 'img/crew/rico.svg' },
-    penny: { name: 'Penny', role: 'Pinguin', image: 'img/crew/penny.svg' },
-    bo: { name: 'Bo', role: 'Bär', image: 'img/crew/bo.svg' },
-    nima: { name: 'Nima', role: 'Roter Panda', image: 'img/crew/nima.svg' }
+    mira: { name: 'Mira', role: 'Staffelführerin', image: 'img/crew/mira.jpg' },
+    brakk: { name: 'Brakk', role: 'Schütze', image: 'img/crew/brakk.jpg' },
+    sola: { name: 'Sola', role: 'Aufklärerin', image: 'img/crew/sola.jpg' },
+    pip: { name: 'Pip', role: 'Navigator', image: 'img/crew/pip.jpg' },
+    rico: { name: 'Rico', role: 'Waschbär', image: 'img/crew/rico.jpg' },
+    penny: { name: 'Penny', role: 'Pinguin', image: 'img/crew/penny.jpg' },
+    bo: { name: 'Bo', role: 'Bär', image: 'img/crew/bo.jpg' },
+    nima: { name: 'Nima', role: 'Roter Panda', image: 'img/crew/nima.jpg' }
 };
 export const AVATARS = Object.keys(CREW);
-export const avatarOf = (pilot, slot) => CREW[pilot?.avatar] ? pilot.avatar : SLOT_CREW[(slot ?? pilot?.slot ?? 0) % 4];
+export const avatarOf = (pilot, slot) => Object.hasOwn(CREW, pilot?.avatar) ? pilot.avatar : SLOT_CREW[(slot ?? pilot?.slot ?? 0) % 4];
 const $ = id => document.getElementById(id);
 
 export class Hud {
@@ -21,7 +23,9 @@ export class Hud {
         this.commUntil = 0;
         this.typing = null;
         this.cache = new Map();
+        this.playerCard = new PilotCard($('hud-pilot'), true);
         this.wingCards = new Map();
+        this.radioPortrait = new Portrait($('comm-portrait'));
         this.radarDots = new Map();
         this.cardTimer = null;
     }
@@ -39,48 +43,74 @@ export class Hud {
     show(on, mode = 'Campaign') {
         this.root.hidden = !on;
         this.root.dataset.mode = mode;
-        if (!on) { this.comms = []; $('comm').hidden = true; this.letterbox(false); $('card').hidden = true; }
+        if (!on) {
+            clearInterval(this.typing);
+            clearTimeout(this.cardTimer);
+            this.playerCard.reset();
+            this.lastScore = undefined;
+            this.scoreFlash?.cancel();
+            for (const card of this.wingCards.values()) card.root.remove();
+            this.wingCards.clear();
+            this.speaker = null;
+            this.comms = [];
+            this.commUntil = 0;
+            $('comm').hidden = true;
+            this.letterbox(false);
+            $('card').hidden = true;
+        }
     }
 
     pilot(p) {
-        $('hud-portrait').style.backgroundImage = `url(${CREW[p.crew]?.image ?? CREW.mira.image})`;
         this.set('hud-lives', '×' + Math.max(0, p.lives));
-        this.set('hud-lives', p.arena, 'hidden');
-        const ratio = Math.max(0, Math.min(1, p.shield / p.max));
-        this.set('hud-shield', (ratio * 100).toFixed(1) + '%', 'width');
-        $('hud-shield').parentElement.classList.toggle('low', ratio < .3);
         this.set('hud-bombs', '◆'.repeat(Math.min(9, p.bombs)) || '–');
         this.set('hud-laser', ['', 'LASER', 'DOPPELLASER', 'HYPERLASER'][p.laser] ?? 'LASER');
         this.set('hud-score', String(Math.max(0, p.score)).padStart(6, '0'));
         this.set('hud-hits', String(p.hits).padStart(3, '0'));
+        if (p.score > this.lastScore && !this.playerCard.portrait.reducedMotion.matches) {
+            this.scoreFlash?.cancel();
+            this.scoreFlash = $('hud-score').animate([
+                { color: '#ffcb72', transform: 'scale(1.07)' },
+                { color: '#f4faff', transform: 'scale(1)' }
+            ], { duration: 330, easing: 'ease-out' });
+        }
+        this.lastScore = p.score;
         this.set('hud-meter', (p.meter * 100).toFixed(0) + '%', 'width');
         $('hud-meter').parentElement.classList.toggle('hot', !!p.overheat);
         $('hud-meter').parentElement.classList.toggle('boost', !!p.boosting);
         this.set('hud-charge', (p.charge * 100).toFixed(0) + '%', 'width');
         $('hud-charge').parentElement.hidden = !p.charge;
-        $('hud-cores').hidden = !p.arena || p.mode !== 'Battle';
-        if (p.arena && p.mode === 'Battle') this.set('hud-cores', '●'.repeat(Math.max(0, p.cores)) + '○'.repeat(Math.max(0, 3 - p.cores)));
     }
 
-    wing(list) {
-        const container = $('hud-wing');
-        for (const [slot, card] of this.wingCards) if (!list.some(p => p.slot === slot)) { card.remove(); this.wingCards.delete(slot); }
-        for (const p of list) {
-            let card = this.wingCards.get(p.slot);
+    roster(pilots, own, t, mode) {
+        // Several players can choose the same portrait. Give a story line
+        // to its usual crew slot when available, otherwise the first match.
+        let speaker = null;
+        if (this.speaker && this.talk >= 0) {
+            for (const p of pilots.values()) {
+                if (!p.alive || avatarOf(p.info, p.slot) !== this.speaker) continue;
+                if (!speaker || SLOT_CREW[p.slot] === this.speaker) speaker = p;
+            }
+        }
+        for (const [slot, card] of this.wingCards) {
+            if (pilots.has(slot) && slot !== own.slot) continue;
+            card.root.remove();
+            this.wingCards.delete(slot);
+        }
+        for (const p of pilots.values()) {
+            const info = p.info;
+            const crew = avatarOf(info, p.slot);
+            const name = info.name && info.name !== 'Pilot' ? info.name : CREW[crew].name;
+            let card = p === own ? this.playerCard : this.wingCards.get(p.slot);
             if (!card) {
-                card = document.createElement('div');
-                card.className = 'wing-card';
-                card.innerHTML = '<i class="portrait"></i><div><b></b><span class="bar"><i></i></span></div>';
-                card.querySelector('.portrait').style.backgroundImage = `url(${CREW[p.crew].image})`;
-                container.append(card);
+                card = new PilotCard(document.createElement('div'), false);
+                $('hud-wing').append(card.root);
                 this.wingCards.set(p.slot, card);
             }
-            const label = card.querySelector('b');
-            const text = p.name + (p.alive ? '' : p.out ? ' · raus' : ' · Reparatur');
-            if (label.textContent !== text) label.textContent = text;
-            card.querySelector('.bar i').style.width = Math.max(0, p.ratio * 100) + '%';
-            card.classList.toggle('down', !p.alive);
-            card.classList.toggle('low', p.ratio < .3);
+            card.update({
+                slot: p.slot, name, crew, alive: p.alive, out: info.out,
+                shield: info.shield, max: info.maxShield, cores: mode === 'Battle' ? info.cores : null,
+                arena: mode !== 'Campaign', bank: p.cur?.[5] ?? 0, pitch: p.cur?.[4] ?? 0, thrust: p.view.power
+            }, t, speaker === p ? this.talk : -1);
         }
     }
 
@@ -105,14 +135,26 @@ export class Hud {
 
     updateComm(now) {
         const box = $('comm');
-        if (now < this.commUntil) return;
+        if (now < this.commUntil) {
+            this.talk = radioFrame(now - this.commStart, this.speechLength);
+            const slot = Math.max(0, SLOT_CREW.indexOf(this.speaker));
+            const frame = expression(now, slot, Infinity, 0, false, false, this.talk, 0, 0, 0);
+            this.radioPortrait.pose(this.speaker, frame);
+            return;
+        }
         const next = this.comms.shift();
-        if (!next) { box.hidden = true; return; }
+        if (!next) {
+            if (this.speaker) { box.hidden = true; this.speaker = null; }
+            return;
+        }
         const [speaker, text] = next;
-        const crew = CREW[speaker] ?? CREW.mira;
         box.hidden = false;
-        $('comm-portrait').style.backgroundImage = `url(${crew.image})`;
-        $('comm-name').textContent = crew.name;
+        this.speaker = Object.hasOwn(CREW, speaker) ? speaker : 'mira';
+        this.talk = 0;
+        this.commStart = now;
+        this.speechLength = Math.max(1.35, text.length * .045);
+        this.radioPortrait.pose(this.speaker, 18);
+        $('comm-name').textContent = CREW[this.speaker].name;
         const line = $('comm-text');
         line.textContent = '';
         clearInterval(this.typing);
@@ -143,10 +185,15 @@ export class Hud {
 
     letterbox(on) {
         document.body.classList.toggle('letterbox', on);
+        $('touch-controls').inert = on;
     }
 
-    reticles(near, far, lock, visible) {
+    reticles(near, far, lock, visible, charge = 0) {
         const n = $('reticle-near'), f = $('reticle-far'), l = $('lock');
+        if (charge !== this.reticleCharge) {
+            this.reticleCharge = charge;
+            n.style.setProperty('--charge', Math.round(charge * 360) + 'deg');
+        }
         n.hidden = f.hidden = !visible || !near.visible;
         if (visible && near.visible) {
             n.style.transform = `translate(${near.x}px, ${near.y}px)`;

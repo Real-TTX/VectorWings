@@ -11,22 +11,28 @@ import { Audio } from './audio.js';
 import { Game } from './game/game.js';
 import { MenuScene } from './menu-scene.js';
 import { Overworld } from './overworld.js';
+import { FILMS } from './cinema/script.js';
+import { Movie } from './cinema/movie.js';
 import { Nav } from './ui/nav.js';
+import { FlightMenu } from './ui/flight-menu.js';
 import { LEVELS } from './level.js';
 import { LoopbackRoom } from './net/loopback.js';
+import { VectorWingsPageLocal } from './net/local.js';
 import './worlds/all.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const GAME = 'vectorwings';
 const MODE_NAMES = { Campaign: 'KAMPAGNE', Battle: 'KERNJAGD', Timed: 'TREFFER AUF ZEIT' };
-const WORLD_NAMES = ['FLUSSTAL VON KASKADE', 'GLUTSCHLUCHT', 'GÜRTEL VON VEYRA', 'ALTGLANZ'];
+const chapters = LEVELS.missions;
+const chapterNumber = i => String(i + 1).padStart(2, '0');
 const PROMPTS = {
     press: [['a', 'START']],
     pilot: [['a', 'WÄHLEN'], ['b', 'ZURÜCK']],
     main: [['ud', 'WÄHLEN'], ['a', 'OK'], ['b', 'ZURÜCK']],
     multi: [['a', 'BEITRETEN'], ['y', 'AKTUALISIEREN'], ['b', 'ZURÜCK']],
-    map: [['lr', 'MISSION'], ['a', 'STARTEN'], ['y', 'CREW AN/AUS'], ['b', 'ZURÜCK']],
+    map: [['lr', 'MISSION'], ['a', 'STARTEN'], ['y', 'CREW AN/AUS'], ['x', 'FILME'], ['b', 'ZURÜCK']],
+    films: [['a', 'ANSEHEN'], ['b', 'KARTE']],
     hangar: [['lr', 'SCHIFF'], ['a', 'FLIEGEN'], ['b', 'ZURÜCK']],
     lobby: [['a', 'WÄHLEN'], ['b', 'VERLASSEN']],
     profile: [['a', 'WÄHLEN'], ['b', 'ZURÜCK']],
@@ -40,21 +46,24 @@ class App {
         this.stage = new Stage($('flight'), { quality });
         this.fx = new Effects(this.stage);
         this.hud = new Hud();
+        this.flightMenu = new FlightMenu();
         this.input = new Input();
         this.audio = new Audio();
         this.nav = new Nav({ sound: kind => this.audio.play(kind === 'move' ? 'click' : kind === 'back' ? 'empty' : 'select', kind === 'move' ? .6 : 1) });
         this.nav.onDevice = () => this.prompts();
         this.ship = Number(localStorage.getItem('vectorwings.ship') ?? 0) % SHIPS.length;
-        this.mission = Number(localStorage.getItem('vectorwings.mission') ?? 0) % 4;
+        const previewId = Number(params.get('mission'));
+        this.mission = params.has('preview') && chapters[previewId] ? previewId : 0;
         this.mode = 'Campaign';
         this.screen = null;
         this.hangarReturn = 'main';
         this.state = null;
         this.slot = -1;
         this.game = null;
+        this.film = null;
         this.backdrop = null;
         this.progress = null;
-        this.cleared = new Set(JSON.parse(localStorage.getItem('vectorwings.cleared') ?? '[]'));
+        this.cleared = new Set();
         this.profile = JSON.parse(localStorage.getItem('vectorwings.profile') ?? 'null');
         this.accountName = '';
         this.needsProfile = false;
@@ -75,16 +84,26 @@ class App {
 
     frame() {
         const now = performance.now();
-        const dt = Math.min(.05, (now - this.last) / 1000);
+        const elapsed = (now - this.last) / 1000;
+        const dt = Math.min(.05, elapsed);
         this.last = now;
+        if (!this.game && this.screen === 'press') {
+            this.nav.poll(dt);
+            return;
+        }
         if (this.game) this.game.tick(dt);
-        else this.backdrop?.tick(dt);
+        else if (this.film) {
+            if (this.film.tick(Math.min(.15, elapsed))) this.finishFilm();
+        } else {
+            this.backdrop?.tick(dt);
+            if (this.screen === 'main') this.flightMenu.tick(now / 1000);
+        }
         if (!this.game || !$('pause').hidden || !$('result').hidden) this.nav.poll(dt);
-        if (this.screen === 'map' && this.backdrop instanceof Overworld && !this.game) this.placeBadges();
         this.fx.update(dt);
         this.stage.update(dt);
         const logic = performance.now();
         this.stage.scene.render();
+        if (this.screen === 'map' && this.backdrop instanceof Overworld && !this.game) this.placeBadges();
         const done = performance.now();
         const perf = window.__perf ??= { logic: 0, render: 0, frame: 0 };
         perf.logic = perf.logic * .95 + (logic - now) * .05;
@@ -118,31 +137,26 @@ class App {
             this.backdrop?.dispose();
             this.fx.clear();
             if (kind === 'map') {
-                this.backdrop = new Overworld(this.stage, { design: this.ship, slot: 0, unlocked: this.unlocked(), cleared: [...this.clearedMissions()],
-                    medals: this.progress?.medals ?? [], selected: this.mission });
-                this.backdrop.onArrive = index => { this.selectMission(index); this.audio.play('ring', .5); };
+                this.backdrop = new Overworld(this.stage, { design: this.ship, slot: 0, unlocked: this.unlocked(), cleared: [...this.cleared],
+                    medals: this.progress?.medals ?? [], selected: this.mission, viewport: $('map-badges') });
+                this.backdrop.onArrive = () => this.audio.play('ring', .35);
                 this.backdrop.onMove = target => { this.audio.play('roll', .5); this.selectMission(target); };
                 this.buildBadges();
             } else this.backdrop = new MenuScene(this.stage);
         }
         if (this.backdrop instanceof MenuScene) {
             if (kind === 'hangar' || kind === 'profile') this.backdrop.showHangar(this.ship, this.slot >= 0 ? this.slot : 0);
-            else this.backdrop.showFlight();
+            else this.backdrop.showFlight(this.screen === 'main' ? this.ship : null);
         }
     }
 
-    clearedMissions() {
-        return new Set([...(this.progress?.cleared ?? []), ...this.cleared]);
+    nextChapter() {
+        return chapters.find(m => !this.cleared.has(m.id))?.id ?? chapters.length - 1;
     }
 
-    /** Missions the pilot may fly: from the server (ways plus granted), else computed from the ways of Levels.json. */
     unlocked() {
-        if ((params.has('preview') && !params.has('locked')) || params.has('unlock')) return [0, 1, 2, 3];
-        const cleared = this.clearedMissions(), medals = new Set(this.progress?.medals ?? []);
-        const open = new Set(this.progress?.unlocked ?? []);
-        for (const [from, to, condition] of LEVELS.routes)
-            if (condition === 'start' || (condition === 'clear' && cleared.has(from)) || (condition === 'medal' && medals.has(from))) open.add(to);
-        return [...open].sort();
+        if (params.has('preview') && !params.has('locked')) return chapters.map(m => m.id);
+        return [...new Set([...(this.progress?.unlocked ?? []), ...this.cleared, this.nextChapter()])];
     }
 
     // ─── Pilot file ─────────────────────────────────────────────────────────────────
@@ -213,35 +227,98 @@ class App {
 
     applyProgress(progress) {
         this.progress = progress;
-        for (const m of progress.cleared ?? []) this.cleared.add(m);
+        this.cleared = new Set(progress.cleared);
+        this.mission = this.nextChapter();
         if (progress.pilot) {
             this.profile = { callsign: progress.pilot.callsign, avatar: progress.pilot.avatar, ship: progress.pilot.ship };
             localStorage.setItem('vectorwings.profile', JSON.stringify(this.profile));
             this.ship = this.profile.ship;
         }
         this.needsProfile = !progress.pilot && !params.has('preview');
-        $('progress').textContent = `${this.clearedMissions().size}/4 MISSIONEN · ${(progress.medals?.length ?? 0)} MEDAILLEN · BESTWERT ${progress.bestScore.toLocaleString('de-DE')}`;
-        if (this.backdrop instanceof Overworld) this.backdrop.stale = true;
+        if (this.screen === 'main') this.flightMenu.show(this);
+        if (this.backdrop instanceof Overworld) {
+            this.backdrop.stale = true;
+            if (this.screen === 'map') this.go('map');
+        }
         this.showPilotChip();
     }
 
     // ─── Screens ────────────────────────────────────────────────────────────────────
 
+    // A movie runs locally between the room clock stopping and the score screen.
+    // Watching, pausing and replaying it never sends a report or advances a room.
+    playFilm(index, after) {
+        if (this.film) return;
+        this.backdrop?.dispose();
+        this.backdrop = null;
+        this.endGame(false);
+        this.fx.clear();
+        this.input.enabled = false;
+        this.input.reset();
+        $('pause').hidden = true;
+        this.screen = document.body.dataset.screen = 'cinema';
+        document.body.classList.remove('menu');
+        this.afterFilm = after;
+        this.film = new Movie(this.stage, this.audio, index, this.ship);
+        this.nav.enabled = true;
+        this.nav.screen($('cinema'), { back: () => this.finishFilm() });
+        this.last = performance.now();
+    }
+
+    finishFilm(cancel = false) {
+        if (!this.film) return;
+        const next = this.afterFilm;
+        this.film.dispose();
+        this.film = this.afterFilm = null;
+        this.audio.music('menu');
+        if (!cancel) next();
+    }
+
+    library() {
+        const open = params.has('preview') && !params.has('locked');
+        $('film-list').replaceChildren(...FILMS.map((film, index) => {
+            const item = document.createElement('button');
+            const available = !index || open || this.cleared.has(index - 1);
+            const label = index ? index === chapters.length ? 'Epilog' : 'Nach Kapitel ' + chapterNumber(index - 1) : 'Prolog';
+            item.dataset.nav = '';
+            item.disabled = !available;
+            if (available) {
+                item.style.backgroundImage = 'url(img/cinema/' + index + '.jpg)';
+                item.onclick = () => this.playFilm(index, () => {
+                    this.go('films');
+                    this.nav.focus($('film-list').children[index], false);
+                });
+            }
+            const heading = document.createElement('small');
+            heading.textContent = label;
+            const name = document.createElement('b');
+            name.textContent = available ? film.title : 'Gesperrt';
+            item.append(heading, name);
+            return item;
+        }));
+    }
+
     go(screen) {
+        if (this.film) this.finishFilm(true);
+        document.body.classList.add('menu');
+        if (screen === 'films') this.library();
         this.screen = screen;
         document.body.dataset.screen = screen;
         for (const section of document.querySelectorAll('.screen')) section.hidden = section.id !== 'screen-' + screen;
         if (screen === 'profile') this.openProfile();
-        this.useBackdrop(screen === 'map' ? 'map' : screen === 'hangar' ? 'hangar' : screen === 'profile' ? 'profile' : 'menu');
+        if (screen !== 'press') this.useBackdrop(screen === 'map' ? 'map' : screen === 'hangar' ? 'hangar' : screen === 'profile' ? 'profile' : 'menu');
         if (screen === 'profile') this.backdrop?.showHangar?.(this.draft.ship, 0);
         const section = $('screen-' + screen);
         const handlers = { back: () => this.back(screen) };
         if (screen === 'press') handlers.back = null;
-        if (screen === 'main') handlers.focus = item => { $('menu-info').textContent = item.dataset.info ?? ''; };
+        if (screen === 'main') {
+            this.flightMenu.show(this);
+            handlers.focus = item => this.flightMenu.focus(item);
+        }
         if (screen === 'map') {
             handlers.move = (dx, dy) => {
                 if (!(this.backdrop instanceof Overworld)) return true;
-                if (!this.backdrop.step(dx, dy)) { this.audio.play('empty'); this.notice('In diese Richtung ist noch kein Weg frei.'); }
+                this.backdrop.go(this.mission + (dx || dy));
                 return true;
             };
             handlers.action = item => {
@@ -249,6 +326,7 @@ class App {
                 void this.task(() => this.create('Campaign'));
                 return true;
             };
+            handlers.extra = () => this.go('films');
             handlers.secondary = () => { $('bots').checked = !$('bots').checked; this.audio.play('click'); };
             this.selectMission(this.backdrop?.index ?? this.mission);
         }
@@ -276,6 +354,7 @@ class App {
 
     back(screen) {
         switch (screen) {
+            case 'films': this.go('map'); break;
             case 'pilot': this.go('press'); break;
             case 'profile': this.go(this.needsProfile ? 'press' : 'main'); break;
             case 'main': this.go('press'); break;
@@ -293,22 +372,33 @@ class App {
             if (pad) return `<kbd class="pad ${key}">${key.toUpperCase()}</kbd>`;
             return `<kbd>${{ a: 'ENTER', b: 'ESC', y: 'T', x: 'X' }[key]}</kbd>`;
         };
-        $('prompts').innerHTML = (PROMPTS[this.screen] ?? []).map(([key, label]) => `<span>${glyph(key)}${label}</span>`).join('');
+        const locked = this.screen === 'map' && !this.unlocked().includes(this.mission);
+        $('prompts').innerHTML = (PROMPTS[this.screen] ?? [])
+            .filter(([key]) => this.screen !== 'map' || key !== 'y' || !$('bots-label').hidden)
+            .map(([key, label]) => `<span>${glyph(key)}${locked && key === 'a' ? 'ZUM EINSATZ' : label}</span>`).join('');
     }
 
     bind() {
         document.addEventListener('click', event => {
-            this.audio.unlock();
+            if (!this.film?.paused) this.audio.unlock();
             const target = event.target.closest('[data-go]');
             if (!target) return;
             const go = target.dataset.go;
-            if (go === 'campaign') { this.mode = 'Campaign'; this.go('map'); }
+            if (go === 'campaign') {
+                this.mode = 'Campaign';
+                this.mission = this.nextChapter();
+                if (!this.cleared.size && !this.introShown) {
+                    this.introShown = true;
+                    this.playFilm(0, () => this.go('map'));
+                } else this.go('map');
+            }
             else if (go === 'Battle' || go === 'Timed') void this.task(() => this.create(go));
             else if (go === 'multi') { this.go('multi'); void this.task(() => this.refresh()); }
             else if (go === 'hangar') { if (this.screen !== 'hangar') this.hangarReturn = this.screen; this.go('hangar'); }
             else this.go(go);
         });
         $('press').onclick = () => { this.audio.unlock(); this.audio.play('go'); this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main'); };
+        document.querySelector('.pilot-file').onclick = () => this.go('profile');
         $('profile-save').onclick = () => this.task(() => this.saveProfile());
         $('profile-name').oninput = () => this.renderDraft();
         $('ship-prev').onclick = () => { this.ship = (this.ship + SHIPS.length - 1) % SHIPS.length; this.showShip(); };
@@ -326,9 +416,38 @@ class App {
             else this.go(this.hangarReturn);
         });
         $('create').onclick = () => this.task(() => this.create('Campaign'));
+        $('previous').onclick = () => this.backdrop.go(this.mission - 1);
+        $('next').onclick = () => this.backdrop.go(this.mission + 1);
+        const chart = $('map-badges');
+        let drag, handled = false;
+        chart.addEventListener('pointerdown', e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            handled = false;
+            drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        });
+        chart.addEventListener('pointercancel', () => { drag = null; });
+        // A browser can omit the first synthesized click after a swipe.
+        // Handle touch taps on release, then ignore only the matching click.
+        chart.addEventListener('click', e => {
+            if (handled && e.detail !== 0) e.stopPropagation();
+        }, true);
+        chart.addEventListener('pointerup', e => {
+            if (drag?.id !== e.pointerId) return;
+            const dx = drag.x - e.clientX, dy = drag.y - e.clientY;
+            drag = null;
+            if (Math.abs(dx) >= Math.max(34, 1.4 * Math.abs(dy))) {
+                handled = true;
+                this.backdrop.go(this.mission + Math.sign(dx));
+            } else if (e.pointerType === 'touch') {
+                handled = true;
+                if (Math.hypot(dx, dy) < 16) e.target.closest('button')?.click();
+            }
+        });
         $('launch').onclick = () => this.task(async () => { this.audio.unlock(); this.showSeat(await this.transport.invoke('Start')); });
         $('lobby-leave').onclick = () => this.task(() => this.leave());
         $('quit').onclick = () => this.task(() => this.leave());
+        $('film-pause').onclick = () => this.film?.pause(!this.film.paused);
+        $('film-skip').onclick = () => this.finishFilm();
         $('resume').onclick = () => this.pause(false);
         $('pause-camera').onclick = () => { this.game?.toggleCamera(); this.pause(false); };
         $('touch-pause').onclick = () => this.pause(true);
@@ -340,8 +459,11 @@ class App {
         $('login').onclick = () => { location.href = '/Account/Login?returnUrl=%2Fvectorwings%2F'; };
         $('menu-server').hidden = !host.isApp;
         this.syncSound();
-        document.addEventListener('pointerdown', () => this.audio.unlock(), { once: true });
-        addEventListener('keydown', () => this.audio.unlock(), { once: true });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.film?.pause(true);
+        });
+        document.addEventListener('pointerdown', () => { if (!this.film?.paused) this.audio.unlock(); }, { once: true });
+        addEventListener('keydown', () => { if (!this.film?.paused) this.audio.unlock(); }, { once: true });
     }
 
     syncSound() {
@@ -379,18 +501,17 @@ class App {
     // ─── Campaign map ───────────────────────────────────────────────────────────────
 
     buildBadges() {
-        const done = this.clearedMissions(), medals = new Set(this.progress?.medals ?? []), open = new Set(this.unlocked());
-        $('map-badges').replaceChildren(...LEVELS.missions.map((m, i) => {
+        const medals = new Set(this.progress?.medals ?? []), open = new Set(this.unlocked());
+        $('map-badges').replaceChildren(...chapters.map((m, i) => {
             const badge = document.createElement('button');
-            badge.textContent = String(i + 1);
-            badge.title = m.name;
-            badge.className = !open.has(i) ? 'locked' : medals.has(i) ? 'medal' : done.has(i) ? 'done' : '';
+            badge.innerHTML = `<i class="orbit-frame" aria-hidden="true"></i>
+                <span class="world-name"><b>${medals.has(i) ? '★' : this.cleared.has(i) ? '✓' : chapterNumber(i)}</b> ${m.world}</span>`;
+            badge.title = m.name + (open.has(i) ? '' : ' · Gesperrt');
+            badge.setAttribute('aria-label', m.world + ' · ' + badge.title);
+            badge.className = !open.has(i) ? 'locked' : medals.has(i) ? 'medal' : this.cleared.has(i) ? 'done' : '';
             badge.onclick = () => {
-                if (!(this.backdrop instanceof Overworld)) return;
-                if (!open.has(i)) { this.audio.play('empty'); this.notice('Gesperrt – dorthin führt noch kein freier Weg.'); return; }
-                if (i === this.backdrop.index && !this.backdrop.route) { void this.task(() => this.create('Campaign')); return; }
-                this.backdrop.go(i);
-                this.selectMission(i);
+                if (this.mission === i && open.has(i)) void this.task(() => this.create('Campaign'));
+                else this.backdrop.go(i);
             };
             return badge;
         }));
@@ -400,26 +521,60 @@ class App {
         const spots = this.backdrop.badges();
         [...$('map-badges').children].forEach((badge, i) => {
             const s = spots[i];
-            badge.hidden = !s.visible;
-            const current = i === (this.backdrop.route?.target ?? this.backdrop.index);
-            badge.style.transform = `translate(${s.x}px, ${s.y - (current ? 26 + Math.sin(performance.now() / 180) * 4 : 0)}px)${current ? ' scale(1.25)' : ''}`;
-            badge.classList.toggle('current', current);
+            const outside = !s.visible || s.x < -s.radius || s.x > innerWidth + s.radius;
+            if (badge.hidden !== outside) badge.hidden = outside;
+            if (outside) return;
+            const position = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0)`;
+            const size = Math.round(s.radius * 2);
+            if (badge.position !== position || badge.viewportWidth !== innerWidth) {
+                badge.viewportWidth = innerWidth;
+                badge.style.transform = badge.position = position;
+                // Leave a partial neighbouring world in sight, but never half a word.
+                const margin = innerHeight <= 520 ? 43 : 56;
+                const x = Math.max(margin, Math.min(innerWidth - margin, s.x));
+                const label = badge.lastElementChild;
+                label.hidden = s.x < 6 || s.x > innerWidth - 6;
+                label.style.left = x === s.x ? '' : `calc(50% + ${(x - s.x).toFixed(1)}px)`;
+            }
+            if (badge.diameter !== size) {
+                badge.style.setProperty('--diameter', size + 'px');
+                badge.diameter = size;
+            }
         });
     }
 
     selectMission(index) {
         this.mission = index;
-        localStorage.setItem('vectorwings.mission', String(index));
-        const m = LEVELS.missions[index];
-        $('mission-index').textContent = String(index + 1);
+        const m = chapters[index], open = this.unlocked().includes(index), next = this.nextChapter();
+        [...$('map-badges').children].forEach((badge, i) => {
+            badge.classList.toggle('current', i === index);
+            badge.setAttribute('aria-pressed', String(i === index));
+        });
+        const banner = document.querySelector('.map-banner');
+        banner.classList.toggle('locked', !open);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            for (const el of banner.querySelectorAll('.map-text,.map-photo img')) {
+                el.getAnimations().forEach(a => a.cancel());
+                el.animate([{ opacity: .35, transform: 'translateX(-1em)' }, { opacity: 1, transform: 'none' }],
+                    { duration: 300, easing: 'ease-out' });
+            }
+        }
+        $('previous').disabled = index === 0;
+        $('next').disabled = index === chapters.length - 1;
+        $('mission-index').textContent = chapterNumber(index);
+        $('mission-photo').src = `img/mission-${m.key}.jpg`;
         $('mission-name').textContent = m.name.toUpperCase();
         $('mission-sub').textContent = m.subtitle;
-        $('mission-boss').textContent = m.boss.toUpperCase();
-        $('map-world').textContent = 'WELT ' + (index + 1) + ' · ' + WORLD_NAMES[index];
-        const best = this.progress?.best?.[index];
-        $('mission-best').textContent = best ? best.toLocaleString('de-DE') : '–';
+        $('mission-brief').textContent = open ? m.brief : `Schließe zuerst Kapitel ${chapterNumber(next)} „${chapters[next].name}“ ab. Folge der Spur bis ${m.world}, um diesen Einsatz freizuschalten.`;
+        $('mission-boss').textContent = open ? m.boss.toUpperCase() : '???';
+        $('map-world').textContent = `Kampagne  /  Kapitel ${chapterNumber(index)} von ${chapters.length}`;
+        $('chapter-state').textContent = m.world.toUpperCase();
+        $('mission-state').textContent = !open ? 'Gesperrt' : this.cleared.has(index) ? 'Geschafft' : '';
+        $('mission-best').textContent = this.progress?.best?.[index]?.toLocaleString('de-DE') || '–';
         $('mission-medal').textContent = (this.progress?.medals ?? []).includes(index) ? 'ERFLOGEN' : `AB ${m.medal} TREFFERN`;
-        $('create').textContent = this.transport && this.transport.mode !== 'offline' ? 'LOBBY ERÖFFNEN' : 'STARTEN';
+        $('create').textContent = !open ? 'ZU KAPITEL ' + chapterNumber(next) : this.transport && this.transport.mode !== 'offline' ? 'LOBBY ÖFFNEN' : 'STARTEN';
+        $('bots-label').hidden = !open || this.transport?.mode === 'offline';
+        this.prompts();
     }
 
     pause(on) {
@@ -452,7 +607,7 @@ class App {
             $('network').textContent = 'OFFLINE';
             $('guest').hidden = true;
             this.needsPilot = false;
-            await this.startTransport(new LocalTransport({ game: GAME }));
+            await this.startTransport(new LocalTransport({ game: GAME, page: () => new VectorWingsPageLocal() }));
             return;
         }
         if (context.problem) throw context.problem;
@@ -483,6 +638,9 @@ class App {
 
     async startTransport(next) {
         this.transport = next;
+        this.progress = null;
+        this.cleared.clear();
+        this.introShown = false;
         next.on('Frame', seat => { if (next === this.transport && this.state?.code === seat.frame.code) this.showSeat(seat); });
         next.onClose(() => { if (next === this.transport) void this.reconnect(next).catch(error => this.notice(error.message)); });
         await next.start();
@@ -509,10 +667,18 @@ class App {
         this.notice('Keine Verbindung. Lade die Seite neu, um MatGame erneut zu verbinden.');
     }
 
-    async refresh() {
+    async refresh(completed = null) {
         const transport = this.transport;
         if (!transport?.connected || this.state) return;
-        const [rooms, progress] = await Promise.all([transport.invoke('List'), transport.request('GET', '/progress').catch(() => null)]);
+        const getProgress = () => transport.request('GET', '/progress').catch(() => null);
+        const [rooms, initial] = await Promise.all([transport.invoke('List'), getProgress()]);
+        let progress = initial;
+        // The online ticker persists finished rooms once a second, after the final frame.
+        for (let retry = 0; completed !== null && progress && !progress.cleared.includes(completed) && retry < 4; retry++) {
+            await new Promise(resolve => setTimeout(resolve, 300));
+            if (transport !== this.transport || this.state) return;
+            progress = await getProgress();
+        }
         if (transport !== this.transport || this.state) return;
         if (progress) this.applyProgress(progress);
         $('rooms').replaceChildren(...rooms.map(room => {
@@ -533,9 +699,15 @@ class App {
     async create(mode) {
         this.audio.unlock();
         this.mode = mode;
-        if (params.has('preview') && !this.transport) { this.preview(mode, this.mission); return; }
+        if (mode === 'Campaign' && !this.unlocked().includes(this.mission)) {
+            this.backdrop.go(this.nextChapter());
+            return;
+        }
+        if (params.has('preview') && !this.transport) {
+            this.preview(mode, this.mission, mode !== 'Campaign' || $('bots').checked);
+            return;
+        }
         if (!this.transport) throw new Error('Noch keine Verbindung zu MatGame.');
-        if (mode === 'Campaign' && !this.unlocked().includes(this.mission)) throw new Error('Diese Mission ist noch gesperrt.');
         const p = this.pilot();
         const seat = await this.transport.invoke('Create', mode, this.mission, $('bots').checked || this.transport.mode === 'offline' || mode !== 'Campaign', this.ship, avatarOf(p), p.callsign);
         this.showSeat(seat);
@@ -550,6 +722,7 @@ class App {
 
     async leave() {
         const campaign = this.state?.mode === 'Campaign';
+        const completed = campaign && this.state.success ? this.state.mission : null;
         try { if (!this.room) await this.transport?.invoke('Leave'); } catch { /* the room may already be gone */ }
         this.room?.dispose();
         this.room = null;
@@ -560,7 +733,7 @@ class App {
         $('pause').hidden = true;
         document.body.classList.add('menu');
         this.nav.enabled = true;
-        if (!params.has('preview')) await this.refresh().catch(() => {});
+        if (!params.has('preview')) await this.refresh(completed).catch(() => {});
         this.go(campaign ? 'map' : 'main');
     }
 
@@ -583,9 +756,9 @@ class App {
 
     lobby(frame) {
         const mission = LEVELS.missions[frame.mission];
-        $('lobby-title').textContent = frame.mode === 'Campaign' ? 'MISSION ' + (frame.mission + 1) + ' · ' + mission.name.toUpperCase() : MODE_NAMES[frame.mode];
+        $('lobby-title').textContent = frame.mode === 'Campaign' ? 'KAPITEL ' + chapterNumber(frame.mission) + ' · ' + mission.name.toUpperCase() : MODE_NAMES[frame.mode];
         $('lobby-code').textContent = frame.code;
-        $('lobby-briefing').textContent = frame.mode === 'Campaign' ? mission.intro[0][1]
+        $('lobby-briefing').textContent = frame.mode === 'Campaign' ? mission.brief
             : frame.mode === 'Battle' ? 'Jedes Schiff trägt drei Schildkerne. Treffer und Bomben zerstören einen, ein Boost-Rammstoß von hinten klaut ihn. Wer zuletzt fliegt, gewinnt.'
                 : 'Drei Minuten Allrange-Kampf. Jeder Abschuss zählt, nach dem Absturz geht es gleich weiter.';
         $('launch').hidden = frame.leader !== this.slot;
@@ -611,6 +784,7 @@ class App {
     }
 
     startGame(frame, slot) {
+        this.finishFilm(true);
         this.backdrop?.dispose();
         this.backdrop = null;
         this.fx.clear();
@@ -619,7 +793,8 @@ class App {
         this.nav.enabled = false;
         this.input.enabled = true;
         this.input.reset();
-        this.game = new Game(this, { frame, slot, send: report => this.send(report) });
+        this.game = new Game(this, { frame, slot, send: report => this.send(report),
+            previewCamera: params.has('preview') ? params.get('camera') : null });
     }
 
     send(report) {
@@ -627,14 +802,14 @@ class App {
         else void this.transport?.send('Report', report);
     }
 
-    endGame() {
+    endGame(menu = true) {
         if (this.game) {
             this.game.dispose();
             this.game = null;
             this.input.enabled = false;
             this.audio.engine(null);
         }
-        this.audio.music('menu');
+        if (menu) this.audio.music('menu');
     }
 
     finished(frame, game) {
@@ -645,13 +820,22 @@ class App {
         const winners = frame.pilots.filter(p => frame.winners.includes(p.slot));
         if (campaign && frame.success) {
             this.cleared.add(def.id);
-            localStorage.setItem('vectorwings.cleared', JSON.stringify([...this.cleared]));
-            if (def.id < 3) this.mission = def.id + 1;
+            this.mission = this.nextChapter();
         }
-        $('result-kicker').textContent = campaign ? 'MISSION ' + (def.id + 1) + ' · ' + def.name.toUpperCase() : MODE_NAMES[frame.mode];
+        $('result-kicker').textContent = campaign ? 'KAPITEL ' + chapterNumber(def.id) + ' · ' + def.name.toUpperCase() : MODE_NAMES[frame.mode];
         $('result-title').textContent = frame.success === null ? 'ABGEBROCHEN' : campaign ? (frame.success ? 'MISSION ERFÜLLT' : 'MISSION GESCHEITERT')
             : winners.some(p => p.slot === this.slot) ? (winners.length > 1 ? 'UNENTSCHIEDEN' : 'SIEG!') : 'SIEG FÜR ' + winners.map(p => p.name.toUpperCase()).join(', ');
-        $('result-medal').hidden = !(campaign && frame.success && team >= def.medal);
+        const victory = campaign && frame.success;
+        $('result-story').hidden = !victory;
+        $('result-story').textContent = victory ? def.outcome : '';
+        $('result-close').textContent = 'WEITER';
+        if (victory && def.id === chapters.length - 1) {
+            $('result-title').textContent = 'KONVOI GERETTET';
+            $('result-close').textContent = 'ZUR STERNENKARTE';
+        } else if (victory && this.cleared.size < chapters.length) {
+            $('result-close').textContent = 'WEITER NACH ' + chapters[this.mission].world.toUpperCase();
+        }
+        $('result-medal').hidden = !(victory && team >= def.medal);
         let rank = '';
         if (campaign && frame.success) rank = team >= def.medal ? 'S' : team >= def.medal * .8 ? 'A' : team >= def.medal * .55 ? 'B' : 'C';
         else if (!campaign) rank = String([...frame.pilots].sort((a, b) => (b.cores - a.cores) || (b.score - a.score)).findIndex(p => p.slot === this.slot) + 1) + '.';
@@ -663,13 +847,18 @@ class App {
             `<tr class="${p.slot === this.slot ? 'me' : ''}"><td></td><td>${p.hits}</td><td>${p.score.toLocaleString('de-DE')}</td></tr>`).join('');
         [...$('result-table').querySelectorAll('tr')].slice(1).forEach((tr, i) => { tr.firstElementChild.textContent = rows[i].name; });
         if (campaign && !frame.success) this.hud.card('MISSION GESCHEITERT', '', 'fail', 2);
-        setTimeout(() => {
-            if (this.game !== game) return;
+        const showResult = () => {
+            if (victory) this.screen = document.body.dataset.screen = 'result';
             $('result').hidden = false;
             this.nav.enabled = true;
             this.nav.screen($('result'), { back: () => this.task(() => this.leave()) });
             this.tally(lines);
-        }, campaign && frame.success ? 400 : 1600);
+        };
+        setTimeout(() => {
+            if (this.game !== game) return;
+            if (victory) this.playFilm(def.id + 1, showResult);
+            else showResult();
+        }, victory ? 400 : 1600);
     }
 
     tally(lines) {
@@ -689,9 +878,9 @@ class App {
 
     // ─── Preview without a host (?preview) ──────────────────────────────────────────
 
-    preview(mode = params.get('mode') ?? 'Campaign', mission = Number(params.get('mission') ?? 0)) {
+    preview(mode = params.get('mode') ?? 'Campaign', mission = this.mission, bots = params.get('bots') !== '0') {
         const pilot = this.pilot();
-        const room = this.room = new LoopbackRoom({ mode, mission, name: pilot.callsign, avatar: avatarOf(pilot), ship: Number(params.get('ship') ?? this.ship), bots: params.get('bots') !== '0' });
+        const room = this.room = new LoopbackRoom({ mode, mission, name: pilot.callsign, avatar: avatarOf(pilot), ship: Number(params.get('ship') ?? this.ship), bots });
         if (params.has('t')) room.time = Number(params.get('t'));
         if (params.has('god')) room.pilots[0].maxShield = room.pilots[0].shield = 9999;
         if (params.has('clean')) document.body.classList.add('clean');
@@ -705,8 +894,12 @@ if (params.has('preview')) {
     $('network').textContent = 'VORSCHAU';
     const screen = params.get('preview');
     if (screen === '1') app.preview();
+    else if (screen === 'film') {
+        const index = Number(params.get('scene'));
+        app.playFilm(FILMS[index] ? index : 0, () => app.go('films'));
+    }
     else if (screen && screen !== 'menu' && document.getElementById('screen-' + screen)) app.go(screen);
 } else {
     void app.boot().catch(error => app.notice(error.message));
 }
-app.audio.music('menu');
+if (!app.film) app.audio.music('menu');

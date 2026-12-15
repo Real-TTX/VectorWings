@@ -62,7 +62,7 @@ public sealed class VectorWingsLocal : ILocalGame
     {
         progress.Matches, Missions = progress.Cleared.Length, progress.BestScore, progress.Cleared,
         Best = progress.Best.ToDictionary(pair => pair[0].ToString(), pair => pair[1]), progress.Medals, progress.Pilot,
-        Granted = Array.Empty<int>(), Unlocked = Levels.Unlocked(progress.Cleared, progress.Medals, [])
+        Granted = Array.Empty<int>(), Unlocked = Levels.Unlocked(progress.Cleared, [])
     };
 
 
@@ -91,6 +91,8 @@ public sealed class VectorWingsLocal : ILocalGame
         if (!Enum.TryParse<GameMode>(mode, out var selection) || selection.ToString() != mode ||
             (selection == GameMode.Campaign && (mission < 0 || mission >= Levels.Missions.Count)))
             throw new InvalidOperationException("Dieser Spielmodus oder diese Mission ist unbekannt.");
+        if (selection == GameMode.Campaign && !Levels.Unlocked(progress.Cleared, []).Contains(mission))
+            throw new InvalidOperationException("Diese Mission ist noch gesperrt.");
         room = new Room("LOKAL", selection, mission, true, Random.Shared.Next());
         var profile = PilotProfile.Clean(callsign, avatar, ship, progress.Pilot?.Callsign ?? host.PlayerName);
         room.Join(1, profile.Callsign, Connection, profile.Ship, profile.Avatar);
