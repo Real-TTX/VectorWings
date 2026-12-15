@@ -355,7 +355,7 @@ class App {
     back(screen) {
         switch (screen) {
             case 'films': this.go('map'); break;
-            case 'pilot': this.go('press'); break;
+            case 'pilot': this.go(this.fixed ? 'main' : 'press'); break;
             case 'profile': this.go(this.needsProfile ? 'press' : 'main'); break;
             case 'main': this.go('press'); break;
             case 'hangar': this.go(this.state?.state === 'Lobby' ? 'lobby' : this.hangarReturn); break;
@@ -365,6 +365,8 @@ class App {
     }
 
     prompts() {
+        // on a touch screen the keys mean nothing: the screens bring their own back buttons (.touch-only [data-back])
+        document.body.classList.toggle('touch-nav', this.nav.lastDevice === 'touch');
         const pad = this.nav.lastDevice === 'gamepad';
         const glyph = key => {
             if (key === 'lr') return '<kbd>◀</kbd><kbd>▶</kbd>';
@@ -381,6 +383,7 @@ class App {
     bind() {
         document.addEventListener('click', event => {
             if (!this.film?.paused) this.audio.unlock();
+            if (event.target.closest('[data-back]')) { this.nav.back(); return; }
             const target = event.target.closest('[data-go]');
             if (!target) return;
             const go = target.dataset.go;
@@ -452,6 +455,7 @@ class App {
         $('pause-camera').onclick = () => { this.game?.toggleCamera(); this.pause(false); };
         $('touch-pause').onclick = () => this.pause(true);
         $('result-close').onclick = () => this.task(() => this.leave());
+        $('rooms-refresh').onclick = () => this.task(() => this.refresh());
         $('join').onsubmit = event => { event.preventDefault(); void this.task(() => this.join($('room-code').value)); };
         $('sound').onclick = () => { this.audio.unlock(); this.audio.muted = !this.audio.muted; this.audio.updateVolume(); this.syncSound(); };
         $('portal').hidden = host.isApp;
@@ -593,10 +597,31 @@ class App {
         const former = this.transport;
         this.transport = null;
         if (former?.mode === 'online') await former.stop();
+        // the iOS app plays against one master (app.info fixedServer): no server choice, a guest at once, the account can be linked later
+        const fixed = host.isApp && (await host.info()).fixedServer === true;
+        if (fixed && !(await servers.current())) await servers.select((await host.info()).defaultServer);
         const context = await connect({ game: GAME });
         if (attempt !== this.generation) return;
+        if (fixed && context.entry && !context.problem && !context.session.signedIn) {
+            const callsign = this.profile?.callsign?.trim() ?? '';
+            try { await context.session.guest(callsign.length >= 2 ? callsign : 'Pilot'); } catch { /* guests switched off: the pilot screen asks */ }
+        }
+        this.fixed = fixed;
+        document.body.classList.toggle('fixed-server', fixed);
         $('version').textContent = context.info.version;
-        $('server-form').hidden = !host.isApp;
+        $('menu-server').querySelector('b').textContent = fixed ? 'KONTO' : 'SERVER';
+        $('menu-server').dataset.info = fixed ? 'Dein MatGame-Konto: als Gast fliegen oder dein Konto verknüpfen.' : 'MatGame-Server wählen oder offline spielen.';
+        $('server-form').hidden = !host.isApp || fixed;
+        document.querySelector('#screen-pilot .title').textContent = fixed ? 'MATGAME-KONTO' : 'PILOT MELDEN';
+        $('account').hidden = !fixed;
+        $('account-link').hidden = !fixed || !context.entry || !!context.problem;
+        $('reconnect').hidden = !fixed || (!!context.entry && !context.problem);
+        $('account-link').onclick = () => this.task(async () => {
+            await context.session.deviceLogin({ onCode: details => this.notice('Gerätecode · ' + (details.code ?? details.userCode ?? details)) });
+            await this.boot();
+            this.go(this.needsProfile ? 'profile' : 'main');
+        });
+        $('reconnect').onclick = () => this.task(async () => { await this.boot(); this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main'); });
         if (host.isApp) $('server-form').elements.server.value = context.server ?? '';
         $('server-form').onsubmit = event => {
             event.preventDefault();
@@ -606,6 +631,7 @@ class App {
         if (host.isApp && (!context.entry || context.problem)) {
             $('network').textContent = 'OFFLINE';
             $('guest').hidden = true;
+            if (fixed) $('pilot-hint').textContent = 'Keine Verbindung zu MatGame. Du fliegst offline mit der Crew, bis die Verbindung wieder steht.';
             this.needsPilot = false;
             await this.startTransport(new LocalTransport({ game: GAME, page: () => new VectorWingsPageLocal() }));
             return;
@@ -617,6 +643,9 @@ class App {
             this.needsPilot = false;
             $('guest').hidden = true;
             this.accountName = session.account.name ?? session.account.displayName ?? '';
+            if (fixed) $('pilot-hint').textContent = session.account.isGuest
+                ? 'Du fliegst als Gast. Verknüpfe dein MatGame-Konto, dann bleiben Fortschritt und Medaillen auf allen Geräten.'
+                : `Angemeldet als ${this.accountName}. Fortschritt und Medaillen liegen in deinem MatGame-Konto.`;
             await this.startTransport(new OnlineTransport({ signalR, session, base: context.entry.path }));
             return;
         }

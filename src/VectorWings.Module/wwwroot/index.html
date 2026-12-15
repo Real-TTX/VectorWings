@@ -35,6 +35,7 @@
     </section>
 
     <section class="screen" id="screen-pilot" hidden>
+        <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <div class="frame dialog">
             <h2 class="title">PILOT MELDEN</h2>
             <form id="guest" hidden>
@@ -48,11 +49,16 @@
                 <button type="submit" class="slab primary" data-nav>VERBINDEN</button>
                 <button type="button" class="slab" id="offline" data-nav>OFFLINE GEGEN DIE CREW</button>
             </form>
+            <div id="account" class="account-actions" hidden>
+                <button type="button" class="slab primary" id="account-link" data-nav>MATGAME-KONTO VERKNÜPFEN</button>
+                <button type="button" class="slab primary" id="reconnect" data-nav>ERNEUT VERBINDEN</button>
+            </div>
             <p class="hint" id="pilot-hint"></p>
         </div>
     </section>
 
     <section class="screen" id="screen-profile" hidden>
+        <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <h2 class="title">PILOTENAKTE</h2>
         <div class="profile-grid">
             <div class="frame profile-card">
@@ -100,6 +106,7 @@
     </section>
 
     <section class="screen" id="screen-multi" hidden>
+        <div class="touch-links touch-only"><button class="map-back" id="rooms-refresh">AKTUALISIEREN</button><button class="map-back" data-back>‹ ZURÜCK</button></div>
         <h2 class="title">MULTIPLAYER</h2>
         <div class="multi-grid">
             <div class="frame">
@@ -150,6 +157,7 @@
     </section>
 
     <section class="screen" id="screen-hangar" hidden>
+        <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <h2 class="title">HANGAR</h2>
         <div class="hangar">
             <button class="arrow" id="ship-prev" data-nav aria-label="Voriges Schiff">◀</button>

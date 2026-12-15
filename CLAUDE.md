@@ -33,7 +33,10 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
 - iOS app (`ios/`, XcodeGen, bundle `info.schmoldt.vectorwings`): built on the Mac mini from the PC with `bash ios/scripts/mac.sh build|test|run|screenshots|archive|testflight`.
   mac.sh builds the client, copies `ios/`, the web files (as `Web/vectorwings`) and `../MatGame/ios/MatGameShell` to the Mac (`Development/VectorWings/ios`,
   `Development/MatGame/ios/MatGameShell`); `SKIP_WEB=1` keeps the web files there. `test` = the shell's unit tests + the UI tests (`ios/UITests`: a fresh install
-  and an offline flight; `MATGAME_ONLINE=1` also a guest on games.rltx.de in a Kernjagd – it makes a guest account there). `fetch-screenshots` brings
+  and an offline flight; `MATGAME_ONLINE=1` also a guest on the master in a Kernjagd – it makes a guest account there).
+  The iOS app plays against one master (Info.plist `MatGameFixedServer`, app.info `fixedServer`): no server choice, `boot()` signs in as a guest with the
+  pilot's call sign, the menu entry SERVER becomes KONTO (link a MatGame account). Debug builds take `MATGAME_SERVER` (`https://offline.invalid` = offline).
+  On a touch screen (`nav.lastDevice === 'touch'`, body `.touch-nav`) there are no key prompts: every screen has a `.touch-only [data-back]` button. `fetch-screenshots` brings
   `build/screenshots` back – look at them. `run` prints the page's errors; `MATGAME_QUERY=preview=1&mission=0` opens a preview in debug builds.
   The icon is `branding/icon-bleed.svg` at 1024 px, RGB without alpha (`ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`). TestFlight as for the
   Mat apps (MatDoMobile docs/RELEASE.md: one upload at a time on the Mac; the app must exist in App Store Connect first).

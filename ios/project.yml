@@ -43,6 +43,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         MatGameDefaultServer: https://games.rltx.de
+        # one master, no server choice: the game signs in as a guest by itself (the account can be linked under KONTO)
+        MatGameFixedServer: true
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIRequiresFullScreen: true

@@ -157,3 +157,19 @@ body.touch #pause .hint { margin: 0 }
     body.touch :is(#screen-options,#screen-help) > h2 { font-size: clamp(1.05rem,5vw,1.65rem) }
     body.touch #pause .slab { font-size: .78rem; padding-inline: 8px }
 }
+
+/* Menus on a touch screen: no key prompts, every screen has its own back button (index.html .touch-only [data-back]) */
+body.touch-nav #prompts { display: none }
+.touch-links { position: absolute; top: max(4vh, env(safe-area-inset-top)); right: max(4vw, env(safe-area-inset-right)); gap: 8px; z-index: 3 }
+body.touch .touch-links.touch-only { display: flex }
+.touch-links .map-back { position: static }
+@media (max-width: 860px), (max-height: 600px) { .touch-links { top: max(12px, env(safe-area-inset-top)); right: max(3vw, env(safe-area-inset-right)) } }
+.account-actions { display: grid; gap: 10px; margin-top: 4px }
+/* the lobby on a phone lying on its side: everything up to the buttons on one screen */
+@media (max-height: 500px) and (orientation: landscape) {
+    #screen-lobby { gap: 10px; padding-bottom: 44px }
+    #screen-lobby .briefing { font-size: .78rem; padding: 8px 12px; margin: 0 }
+    #lobby-pilots li { min-height: 0; padding: 8px 10px; gap: 2px }
+    #lobby-pilots .portrait { width: 40px; height: 40px }
+    #lobby-pilots li.empty { min-height: 64px }
+}
