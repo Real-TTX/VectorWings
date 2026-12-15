@@ -404,24 +404,27 @@ function worldPaint(stage, key) {
 // Each corner carries the reciprocal of the rest radius in its alpha slot.
 function atmosphere(stage, nodes) {
     const g = new Geo({ vary: 0 }), centers = [];
-    for (const { center: c, radius: r, look } of nodes) {
+    const radii = nodes.map(node => node.radius);
+    for (const [index, { center: c, radius: r, look }] of nodes.entries()) {
         const d = 1.7 * r;
         g.quad([c.x-d,c.y-d,c.z], [c.x+d,c.y-d,c.z], [c.x+d,c.y+d,c.z], [c.x-d,c.y+d,c.z],
             [...rgb(AIR[look]), 1 / r], [c.x,c.y,c.z+1]);
-        for (let i = 0; i < 6; i++) centers.push(c.x,c.y,c.z,r);
+        for (let i = 0; i < 6; i++) centers.push(c.x,c.y,c.z,index);
     }
     const mat = new ShaderMaterial('airglow', stage.scene, {
         vertexSource: `
             precision highp float;
             attribute vec3 position;
             attribute vec4 color, sphere;
+            uniform float radii[${nodes.length}];
             uniform mat4 worldViewProjection;
             uniform vec3 eye;
             varying vec3 dir, delta, air;
             void main() {
-                vec3 p = sphere.xyz + (position - sphere.xyz) * (sphere.w * color.a);
+                float radius = radii[int(sphere.w)];
+                vec3 p = sphere.xyz + (position - sphere.xyz) * (radius * color.a);
                 dir = p-eye;
-                delta = (sphere.xyz-eye)/sphere.w;
+                delta = (sphere.xyz-eye)/radius;
                 air = color.rgb;
                 gl_Position = worldViewProjection*vec4(p,1.);
             }`,
@@ -433,17 +436,16 @@ function atmosphere(stage, nodes) {
                 float glow = .51 * exp(-d * 37.) + .154 * exp(-d * 9.);
                 gl_FragColor = vec4(air, glow * (1.-smoothstep(.3,.48,d)));
             }`
-    }, { attributes: ['position','color','sphere'], uniforms: ['worldViewProjection','eye'], needAlphaBlending: true });
+    }, { attributes: ['position','color','sphere'], uniforms: ['worldViewProjection','eye','radii'], needAlphaBlending: true });
     mat.alphaMode = Constants.ALPHA_ADD;
     mat.setVector3('eye', stage.camera.position);
     const mesh = g.build('upper-atmospheres', stage.scene, mat);
-    const spheres = Float32Array.from(centers);
-    mesh.setVerticesData('sphere', spheres, true, 4);
+    // Keep the vertex buffer immutable. Updating it while the previous frame
+    // still uses it can stall the entire frame during the focus transition.
+    mesh.setVerticesData('sphere', Float32Array.from(centers), false, 4);
+    mat.setFloats('radii', radii);
     return {
-        resize(index, radius) {
-            for (let i = 0; i < 6; i++) spheres[24 * index + 4 * i + 3] = radius;
-            mesh.updateVerticesData('sphere', spheres);
-        },
+        resize(index, radius) { radii[index] = radius; },
         dispose: () => mesh.dispose(false, true)
     };
 }

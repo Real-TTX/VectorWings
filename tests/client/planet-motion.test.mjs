@@ -31,9 +31,12 @@ test('zoom keeps the atmosphere and all orbital layers on the selected globe', t
                 assert.deepEqual(mesh.scaling.asArray(), [r, r, r]);
             }
             const spheres = halo.getVerticesData('sphere');
+            const radii = halo.material.serialize().floatsArrays.radii;
+            assert.equal(halo.getVertexBuffer('sphere').isUpdatable(), false);
             for (let i = 0; i < nodes.length; i++) {
+                assert.equal(radii[i], i === index ? r : nodes[i].radius);
                 for (let v = 0; v < 6; v++) {
-                    assert.equal(spheres[(i * 6 + v) * 4 + 3], i === index ? Math.fround(r) : nodes[i].radius);
+                    assert.equal(spheres[(i * 6 + v) * 4 + 3], i);
                 }
             }
         }
