@@ -58,7 +58,8 @@ export class Nav {
             return;
         }
         const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
-        if (this.lastDevice !== 'keyboard') { this.lastDevice = 'keyboard'; this.onDevice?.(this.lastDevice); }
+        // typing a name (also on a phone's on-screen keyboard) does not make the menus keyboard menus
+        if (!typing && this.lastDevice !== 'keyboard') { this.lastDevice = 'keyboard'; this.onDevice?.(this.lastDevice); }
         if (typing && !['ArrowUp', 'ArrowDown', 'Escape', 'Enter'].includes(event.code) && !(event.code === 'Tab')) return;
         if (map[event.code] && !(typing && event.code.startsWith('Key'))) {
             event.preventDefault();

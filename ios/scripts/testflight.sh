@@ -111,7 +111,7 @@ fi
 # what ships: every bundle with its privacy manifest, one build number, none of the DEBUG hooks of the tests
 main=build/$app.xcarchive/Products/Applications/$app.app
 bundles=("$main")
-hooks='MATGAME_(QUERY|RESET)'
+hooks='MATGAME_(QUERY|RESET|SERVER)'
 # the game itself: the web files with the bundle
 for web in index.html vendor/flight-bundle.js matgame/local.js; do
   [ -f "$main/Web/vectorwings/$web" ] || { echo "the archive has no Web/vectorwings/$web" >&2; exit 1; }

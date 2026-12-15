@@ -52,7 +52,7 @@ input, select { user-select: text; -webkit-user-select: text }
 
 /* ── Screens ───────────────────────────────────────── */
 #ui { position: fixed; inset: 0; z-index: 2 }
-.screen { position: absolute; inset: 0; overflow-y: auto; padding: clamp(18px, 4vh, 48px) clamp(18px, 5vw, 72px) 64px; display: flex; flex-direction: column; gap: 18px; animation: enter .35s cubic-bezier(.2, 1.2, .4, 1) }
+.screen { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; padding: max(clamp(18px, 4vh, 48px), env(safe-area-inset-top)) max(clamp(18px, 5vw, 72px), env(safe-area-inset-right)) 64px max(clamp(18px, 5vw, 72px), env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 18px; animation: enter .35s cubic-bezier(.2, 1.2, .4, 1) }
 @keyframes enter { from { opacity: 0; transform: translateX(-30px) } to { opacity: 1; transform: none } }
 #chips { position: absolute; bottom: clamp(12px, 2.4vh, 24px); left: clamp(14px, 3vw, 40px); display: flex; gap: 8px; z-index: 3; pointer-events: none }
 .logo { position: relative; width: min(680px, 90vw) }
@@ -94,14 +94,14 @@ input, select { user-select: text; -webkit-user-select: text }
 .room b { margin-right: 12px; color: var(--accent-2) }
 .room.focus b { color: #1a0d04 }
 .room small { opacity: .8; margin-left: 10px; font-family: var(--text); font-style: normal; letter-spacing: 0 }
-#join { display: grid; gap: 14px; align-content: start }
-#room-code { text-align: center; font-size: 2rem; letter-spacing: .5em; text-transform: uppercase }
+#join { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start }
+#room-code { width: 100%; min-width: 0; box-sizing: border-box; text-align: center; font-size: 2rem; letter-spacing: .5em; text-transform: uppercase }
 
 .map-back { border: 1px solid #93d4ff55; cursor: pointer; background: #162251c9; color: #e4f6ff; font-weight: 900; border-radius: 4px }
-.map-back { position: absolute; right: 4vw; top: 4vh; padding: 10px 14px; letter-spacing: .09em; font-size: .8rem }
+.map-back { position: absolute; z-index: 3; right: max(4vw, env(safe-area-inset-right)); top: max(4vh, env(safe-area-inset-top)); padding: 10px 14px; letter-spacing: .09em; font-size: .8rem }
 #result-story { margin: 9px 0 12px; line-height: 1.4; color: #dee9ff; font-size: clamp(.87rem,1.12vw,1rem) }
 #result-story { padding-left: 14px; border-left: 3px solid var(--accent) }
-@media (max-width: 860px), (max-height: 600px) { .map-back { top: 12px; right: 3vw; padding: 9px } }
+@media (max-width: 860px), (max-height: 600px) { .map-back { top: max(12px, env(safe-area-inset-top)); right: max(3vw, env(safe-area-inset-right)); padding: 9px } }
 
 /* Hangar */
 #screen-hangar .title { position: relative; z-index: 1 }

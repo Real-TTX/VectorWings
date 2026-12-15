@@ -1,6 +1,9 @@
 import XCTest
 
-/// The app on a fresh install: an offline flight with the crew, and online as a guest on the default master (games.rltx.de). Screenshots go to SCREENSHOT_DIR (scripts/build.sh screenshots).
+/// The app on a fresh install, as on a phone: no key prompts, touch back buttons, the fixed master.
+/// - testOfflineFlight: the master is unreachable (MATGAME_SERVER=https://offline.invalid): offline with the crew through the menus into chapter 1.
+/// - testOnlineGuestArena (only with MATGAME_ONLINE=1, it makes a guest on the master): signed in as a guest by itself, the KONTO screen, a short Kernjagd.
+/// Screenshots go to SCREENSHOT_DIR (scripts/build.sh screenshots).
 final class FlightTests: XCTestCase {
     private var app: XCUIApplication!
     private var shots = 0
@@ -8,10 +11,16 @@ final class FlightTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
+    }
+
+    private func launch(server: String? = nil) {
         app = XCUIApplication()
         app.launchEnvironment["MATGAME_RESET"] = "1"
-        if let query = ProcessInfo.processInfo.environment["MATGAME_QUERY"] { app.launchEnvironment["MATGAME_QUERY"] = query }
+        let environment = ProcessInfo.processInfo.environment
+        if let server = server ?? environment["MATGAME_SERVER"] { app.launchEnvironment["MATGAME_SERVER"] = server }
+        if let query = environment["MATGAME_QUERY"] { app.launchEnvironment["MATGAME_QUERY"] = query }
         app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20))
     }
 
     private func shot(_ name: String) {
@@ -25,6 +34,11 @@ final class FlightTests: XCTestCase {
         try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(String(format: "%02d-%@.png", shots, name)))
     }
 
+    private func dump(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
+        try? app.debugDescription.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+    }
+
     private func wait(_ seconds: TimeInterval) {
         let until = Date().addingTimeInterval(seconds)
         while Date() < until { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
@@ -36,22 +50,33 @@ final class FlightTests: XCTestCase {
         return match
     }
 
-    private func dump(_ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
-        try? app.debugDescription.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+    /// No keyboard or gamepad prompts on a touch screen.
+    private func assertNoKeyPrompts(_ screen: String) {
+        for key in ["ENTER", "ESC"] {
+            let text = app.webViews.staticTexts.matching(NSPredicate(format: "label == %@", key)).firstMatch
+            XCTAssertFalse(text.exists && text.isHittable, "key prompt \(key) on \(screen)")
+        }
     }
 
-    /// Title → offline against the crew → the pilot file → campaign (prologue skipped) → chapter 1 in flight with the crew.
+    /// Title → offline (the master does not answer) → the pilot file → hangar and back → campaign (prologue skipped) → chapter 1 with the crew.
     func testOfflineFlight() {
+        launch(server: "https://offline.invalid")
+        wait(3)
+        assertNoKeyPrompts("title")
+        shot("title")
         button("▶START DRÜCKEN").tap()
-        wait(2)
-        shot("pilot")
-        button("OFFLINE GEGEN DIE CREW").tap()
         wait(3)
         shot("profile")
+        assertNoKeyPrompts("profile")
         button("AKTE SPEICHERN").tap()
         wait(4)
         shot("main")
+        button("HANGAR").tap()
+        wait(3)
+        shot("hangar")
+        assertNoKeyPrompts("hangar")
+        button("‹ ZURÜCK").tap()
+        wait(2)
         button("KAMPAGNE").tap()
         wait(4)
         let skip = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Überspringen")).firstMatch
@@ -61,46 +86,48 @@ final class FlightTests: XCTestCase {
             wait(3)
         }
         shot("map")
-        dump("map")
         button("STARTEN").tap()
         wait(10)
         shot("flight-start")
-        // steer and fire with the touch controls: a drag on the left half, then a hold on the right
         let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
         left.press(forDuration: 0.3, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.45)))
-        wait(6)
+        wait(8)
         shot("flight")
-        dump("flight")
-        wait(15)
-        shot("flight-later")
     }
 
-    /// Online on the default master as a guest: the hub through the shell (CORS, SignalR, device token), a short Kernjagd with bots.
     /// Only with MATGAME_ONLINE=1: each run makes a guest account on the master.
     func testOnlineGuestArena() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["MATGAME_ONLINE"] == "1", "MATGAME_ONLINE=1 plays online as a guest")
+        launch()
+        wait(3)
+        shot("online-title")
         button("▶START DRÜCKEN").tap()
+        wait(3)
+        shot("online-after-start")
+        dump("online-after-start")
         let name = app.webViews.textFields.firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 20))
         name.tap()
         name.typeText("iOS-Test")
-        button("ALS GAST STARTEN").tap()
+        shot("online-profile")
+        button("AKTE SPEICHERN").tap()
         wait(4)
-        shot("online-after-guest")
-        let save = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "AKTE SPEICHERN")).firstMatch
-        if save.waitForExistence(timeout: 5) { save.tap(); wait(3) }
         shot("online-main")
+        button("KONTO").tap()
+        wait(3)
+        shot("online-account")
+        assertNoKeyPrompts("account")
+        XCTAssertTrue(button("MATGAME-KONTO VERKNÜPFEN").exists)
+        button("‹ ZURÜCK").tap()
+        wait(2)
         button("KERNJAGD").tap()
         wait(4)
         shot("online-lobby")
         dump("online-lobby")
-        // on a phone lying on its side the lobby is taller than the screen: its buttons come up with a swipe
-        app.webViews.firstMatch.swipeUp()
-        wait(1)
-        shot("online-lobby-scrolled")
-        button("STARTEN").tap()
+        let start = button("STARTEN")
+        XCTAssertTrue(start.isHittable, "STARTEN is off the screen in the lobby")
+        start.tap()
         wait(12)
         shot("online-arena")
-        dump("online-arena")
     }
 }
