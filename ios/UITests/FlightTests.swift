@@ -71,6 +71,11 @@ final class FlightTests: XCTestCase {
         button("AKTE SPEICHERN").tap()
         wait(4)
         shot("main")
+        // fast taps in the menu (empty space beside the buttons) must not zoom the page
+        let empty = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5))
+        for _ in 0..<4 { empty.doubleTap() }
+        wait(1)
+        shot("main-after-double-taps")
         button("HANGAR").tap()
         wait(3)
         shot("hangar")
@@ -91,7 +96,15 @@ final class FlightTests: XCTestCase {
         shot("flight-start")
         let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
         left.press(forDuration: 0.3, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.45)))
-        wait(8)
+        wait(3)
+        // hammering the fire button and tapping the sky twice must not zoom either
+        let fire = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8))
+        for _ in 0..<15 { fire.tap() }
+        for _ in 0..<3 { fire.doubleTap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)).doubleTap()
+        wait(2)
+        shot("flight-after-fast-taps")
+        wait(3)
         shot("flight")
     }
 
