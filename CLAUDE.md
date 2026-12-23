@@ -99,11 +99,12 @@ src/client               the browser part (bundled):
   worlds/                themes, common (chunk streaming, terrain strips, trees), shores (canyon, waterfalls and lake settlements), river, desert, orbit, city, frost, tempest, caldera, arena
   bosses/                base (parts, armour, scheduling), finish (paint, edge lighting, hit and damage feedback), carapace (bevels and rings), signal (shared phase cues),
                          warden and river-armor (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
-  convoy.js (evacuation ferries), hud.js (nameOf: a pilot without a callsign goes by the name of his avatar, everywhere), crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), menu-scene.js net/loopback.js
+  convoy.js (evacuation ferries), hud.js (nameOf: a pilot without a callsign goes by the name of his avatar, everywhere), crew-hud.js (animated portraits, shield damage and repair), menu-scene.js net/loopback.js
+  input.js touch.js      independent contacts, floating or fixed stick. Pushing beyond full pitch engages boost or brake with level steering. The gesture is optional and buttons take priority.
   audio.js               volumes, limiter, effects with their place left and right, speak() (the music steps back), music('stage'|'boss', key), mood()
   audio/                 instruments.js (15 sampled instruments and the drums, rendered in code), score.js (chords, patterns and tunes → notes), songs.js (all music: a piece per
                          world, arenas, warning, three boss themes, menu, chart, films), player.js (sequencer; layers `heat` = many enemies, `danger` = empty shield, `pull` = tempo
-                         of the last boss phase), voice.js (the pilots mumble the text of their line: rhythm, vowels and kind of consonant), effects.js
+                         of the last boss phase), voice.js (cached synthetic 16 kHz calls per pilot, grouped by the line's vowels and punctuation, shared timing for sound and jaw), effects.js
                          `node scripts/listen.mjs` renders everything to artifacts/listen/*.wav with the real player; look at its table after a change (level, peaks, tuning)
   game/chatter.js        what the squadron says about hits, rescues, series and the boss; Watcher reads the flight, Chatter picks speaker and line (never twice in a row)
   net/connection.js      from the SDK's connect() to the transport: guest sign-in, hub or offline game (also for an app that is too old), when the app looks for the master

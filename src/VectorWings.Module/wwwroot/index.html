@@ -234,7 +234,7 @@
     <section class="screen" id="screen-help" hidden>
         <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <h2 class="title">STEUERUNG</h2>
-        <p class="touch-only touch-guide">Links aufsetzen und ziehen. Je weiter du ziehst, desto stärker lenkst du. Rechts feuern oder LOCK halten und loslassen. LINKS oder RECHTS kurz antippen für eine Fassrolle, zum Neigen gedrückt halten. In der Pause kannst du den Stick anpassen.</p>
+        <p class="touch-only touch-guide">Links ziehen zum Lenken. Schieb den Stick über den oberen Rand für Boost oder über den unteren zum Bremsen. Halte den Daumen dort und lenke seitlich. Zurück zur Mitte für normales Tempo. Rechts feuern oder LOCK halten und loslassen. LINKS oder RECHTS antippen für eine Fassrolle, zum Neigen gedrückt halten.</p>
         <div class="frame help">
             <table>
                 <tr><th></th><th>TASTATUR</th><th>MAUS</th><th>GAMEPAD</th><th>TOUCH</th></tr>
@@ -242,7 +242,7 @@
                 <tr><td>Laser (halten = Dauerfeuer)</td><td>Leertaste</td><td>Linke Taste</td><td>A</td><td>Feuer</td></tr>
                 <tr><td>Zielsuchschuss</td><td>F halten, loslassen</td><td>Rechte Taste halten</td><td>X halten</td><td>Lock</td></tr>
                 <tr><td>Smart-Bombe (nochmal = zünden)</td><td>B</td><td>Mausrad drücken</td><td>B</td><td>Bombe</td></tr>
-                <tr><td>Boost / Bremse</td><td>Umschalt / Strg</td><td>–</td><td>RB / LB</td><td>Boost / Bremse</td></tr>
+                <tr><td>Boost / Bremse</td><td>Umschalt / Strg</td><td>–</td><td>RB / LB</td><td>Stick über den Rand ↑ / ↓ oder Tasten</td></tr>
                 <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>Links / Rechts</td></tr>
                 <tr><td>Looping / Wende</td><td>R</td><td>–</td><td>Y</td><td>Loop</td></tr>
                 <tr><td>Kamera · Pause</td><td>C · Esc</td><td>–</td><td>Back · Start</td><td>Kamera · II</td></tr>
@@ -288,7 +288,13 @@
         <div id="radar" hidden></div>
     </div>
     <div id="touch-controls">
-        <div id="steer-zone"><div id="stick" aria-label="Steuern"><i></i></div></div>
+        <div id="steer-zone">
+            <div id="stick" aria-label="Steuern">
+                <i></i>
+                <span class="stick-gate up" aria-hidden="true">BOOST</span>
+                <span class="stick-gate down" aria-hidden="true">BREMSE</span>
+            </div>
+        </div>
         <div class="touch-buttons">
             <button type="button" data-action="loop" aria-label="Looping oder Wende">
                 <svg viewBox="0 0 24 24"><path d="M2 19h8a8 8 0 1 0-7-8q0 5 7 8h12m-4-4 4 4-4 4"/></svg>LOOP</button>
@@ -324,6 +330,7 @@
     <strong>TOUCH-STEUERUNG</strong>
     <label class="touch-speed">Lenkung <input data-touch-setting="speed" type="range" min="60" max="160" step="5"><output></output></label>
     <label class="toggle"><input data-touch-setting="fixed" type="checkbox"> Fester Stick</label>
+    <label class="toggle"><input data-touch-setting="throttle" type="checkbox"> Stick ↑ Boost · ↓ Bremse</label>
     <label class="toggle"><input data-touch-setting="auto" type="checkbox"> Feuer beim Lenken</label>
 </template>
 <section id="pause" class="overlay" hidden>

@@ -81,6 +81,10 @@ export class Input {
             pause: this.pulses.has('pause') || pressed(9),
             tilt: touch.tilt, roll: 0
         };
+        if (touch.throttle) {
+            if (!out.boost && !out.brake) out[touch.throttle] = true;
+            else if (!out[touch.throttle]) touch.overrideThrottle();
+        }
         // Roll keys: a short tap is a barrel roll, holding tilts the ship.
         const left = this.held('rollLeft') || button(6), right = this.held('rollRight') || button(7);
         for (const [side, down, sign] of [['left', left, -1], ['right', right, 1]]) {

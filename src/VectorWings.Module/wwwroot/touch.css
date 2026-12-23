@@ -40,6 +40,34 @@ body.mouse-flight #steer-zone { cursor: none }
 }
 #stick.active { opacity: 1; box-shadow: inset 0 0 0 2px #85eaffc9,0 0 12px #398bff75 }
 #stick.active i { border-color: white; background: #49bdffe0 }
+/* The thumb pushes through the ring. Keep the active label visible behind it. */
+.stick-gate { display: none }
+.throttle-enabled .stick-gate {
+    display: grid; justify-items: center; position: absolute; pointer-events: none;
+    color: var(--gate); font: italic 900 clamp(9px,calc(var(--stick-size)*.084),13px)/1 var(--text);
+    letter-spacing: .055em; text-shadow: 0 1px 3px #011029, 0 0 6px #011029;
+    transition: opacity .12s, transform .12s;
+}
+.stick-gate.up { --gate: #71edff; top: -7% }
+.stick-gate.down { --gate: #ffba71; bottom: -7% }
+.stick-gate::before {
+    content: ''; width: 2em; height: 1.35em; margin-block: .16em; background: currentColor;
+    clip-path: polygon(0 36%,50% 0,100% 36%,100% 58%,50% 24%,0 58%,0 77%,50% 41%,100% 77%,100% 100%,50% 65%,0 100%);
+}
+.stick-gate.down::before { grid-row: 2; transform: rotate(180deg) }
+#stick:is([data-ready=boost],[data-throttle=boost]) { --signal: #60eaff }
+#stick:is([data-ready=brake],[data-throttle=brake]) { --signal: #ffab58 }
+#stick:is([data-ready],[data-throttle]) { box-shadow: inset 0 0 0 2px var(--signal), 0 0 12px #03173577 }
+#stick[data-ready=boost] .down, #stick[data-ready=brake] .up { opacity: .18 }
+#stick[data-throttle=boost] .down, #stick[data-throttle=brake] .up { opacity: 0 }
+#stick[data-ready] .up { transform: translateY(-28%) }
+#stick[data-ready] .down { transform: translateY(28%) }
+#stick[data-throttle] i { border-color: white; background: var(--signal); box-shadow: 0 0 14px var(--signal) }
+#stick[data-throttle] { background: radial-gradient(circle,#051937e6 0 42%,#11244599 67%,var(--signal) 72%) }
+#stick[data-throttle=boost] .up, #stick[data-throttle=brake] .down {
+    inset: auto; font-size: clamp(12px,calc(var(--stick-size)*.12),18px); color: var(--signal);
+}
+#stick[data-throttle] .stick-gate::before { display: none }
 .touch-buttons {
     position: absolute; bottom: var(--base); right: var(--edge-r); display: grid;
     grid-template-columns: repeat(4,var(--pad)); grid-template-rows: repeat(3,var(--pad)); gap: var(--gap);
@@ -87,6 +115,8 @@ body.touch #comm { max-width: 100% }
 /* the letters of iOS are wider: DOPPELLASER still fits beside the bombs */
 body.touch #hud-laser { letter-spacing: 0 }
 @media (orientation: landscape) {
+    .throttle-enabled #stick { bottom: calc(var(--edge-b) + 22px) }
+    .throttle-enabled .fixed #stick { bottom: calc(var(--edge-b) + var(--stick-size)*.31 + 4px) }
     body.touch .hud-bottom {
         left: calc(var(--edge-l) + var(--stick-size) + 5vw); right: calc(var(--edge-r) + var(--pad)*4 + var(--gap)*3 + 8px);
         bottom: var(--edge-b);

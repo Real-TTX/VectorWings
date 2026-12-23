@@ -26,7 +26,7 @@ docker compose -f compose.local.yml up -d --build     # lokal gebaut (MatGame li
 - **Menüs** wie bei einer Konsole: Pfeiltasten/WASD, Gamepad oder Maus; Enter/A wählt, Esc/B geht zurück, T/Y ist die Zusatzaktion (unten stehen immer die passenden Tasten).
 - **Pilotenakte:** Rufname (Vorgabe aus dem MatGame-Konto), einer von acht Avataren und das Startflugzeug – beim ersten Start und jederzeit im Hauptmenü.
 - **Kampagne „Das falsche Signal“**. Jemand lenkt mit Miras Stimme die Evakuierungsfähren in eine Falle. Folge dem Signal von Kaskade über Sirok, Veyra und Altglanz zum Eisarchiv auf Nivalis, zu den Windinseln von Pelagos und in die Zitadelle von Vesper. Im Funk und nach jedem Sieg erfährst du, wohin die Spur führt.
-- **Musik und Funk:** Jede Welt hat ihr eigenes Stück, vor dem Boss kommt eine Warnung und dann sein Thema. Die Staffel meldet sich im Flug mit eigenen Silbenstimmen. Musik, Funk und Effekte haben in den Optionen je einen Regler.
+- **Musik und Funk**. Jede Welt hat ihr eigenes Stück, vor dem Boss kommt eine Warnung und dann sein Thema. Im Funk und in den Filmen spricht jedes Crewmitglied in seinem eigenen Rhythmus. Der Text steht zum Mitlesen im Bild. Musik, Funk und Effekte haben in den Optionen je einen Regler.
 - **Zwischensequenzen** zeigen die Crew auf der Brücke und den Konvoi im Orbit. Beim ersten Kampagnenaufruf ohne abgeschlossene Kapitel läuft der Prolog. Jeder Sieg schaltet den nächsten Film frei. Unter **Sternenkarte → Filme** (X) kannst du ihn wiederholen. Die Figuren sprechen in stilisierten Silben mit deutschen Untertiteln. Enter oder A aktiviert die gewählte Taste, Esc oder B überspringt den Film. Im Koop entscheidet jeder Pilot für sich.
 - Die **Sternenkarte** öffnet das erste noch fehlende Kapitel. Alle Siege bleiben für Wiederholungen erhalten, auch aus älteren Spielständen mit Lücken. Medaillen zeichnen Trefferleistungen aus. Administratoren können einzelne Kapitel pro Spieler freigeben.
 - **Allein** startet eine Mission sofort. Für Freunde öffnest du unter *Multiplayer* eine eigene Staffel und teilst den Raumcode. Über *Multiplayer* kannst du auch während einer Koop-Mission einen Crew-Platz übernehmen.
@@ -42,12 +42,14 @@ docker compose -f compose.local.yml up -d --build     # lokal gebaut (MatGame li
 | Laser (halten = Dauerfeuer) | Leertaste | A | Feuer |
 | Zielsuchschuss (halten, loslassen) | F | X | Lock |
 | Smart-Bombe (nochmal = zünden) | B | B | Bombe |
-| Boost / Bremse | Umschalt / Strg | RB / LB | Boost / Bremse |
+| Boost / Bremse | Umschalt / Strg | RB / LB | Stick über den Rand ↑ / ↓ oder Tasten |
 | Fassrolle antippen, Neigen halten | Q / E | LT / RT | Links / Rechts |
 | Looping (Arena: Wende) | R | Y | Loop |
 | Cockpit-/Verfolgerkamera · Pause | C · Esc | Back · Start | Kamerasymbol · II |
 
-Auf dem Handy ist der erste Kontakt auf der linken Bildschirmhälfte die Mitte des Sticks. **Optionen** und **Pause** bieten einen festen Stick, die Empfindlichkeit von 60 bis 160 Prozent und optionales Dauerfeuer bei aufgelegtem Daumen. Beim Aufladen mit LOCK setzt das Dauerfeuer aus. Das Gerät speichert die Einstellungen.
+Auf dem Handy ist der erste Kontakt auf der linken Bildschirmhälfte die Mitte des Sticks. Im Ring steuerst du die Flugrichtung. Schieb den Daumen gerade über den oberen Rand hinaus für **Boost** oder über den unteren zum **Bremsen**. Sobald der Ring blau oder orange leuchtet und der Name in der Mitte erscheint, kannst du seitlich lenken und gleichzeitig rechts feuern. Zurück zur Mitte oder loslassen für normales Tempo. Die separaten Tasten bleiben verfügbar.
+
+In **Optionen** und **Pause** kannst du die Tempogesten abschalten, den Stick fixieren, die Empfindlichkeit von 60 bis 160 Prozent einstellen und Dauerfeuer beim Lenken aktivieren. Beim Aufladen mit LOCK setzt das Dauerfeuer aus. Das Gerät speichert die Einstellungen.
 
 ## Entwicklung
 

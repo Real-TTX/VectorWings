@@ -42,7 +42,32 @@ test('all voices are equally loud, finite, and quiet at both ends', () => {
 test('a line without a vowel and an empty one do not break the radio', () => {
     for (const text of ['', '…', 'Hm!']) {
         const { pcm, syllables } = speak('bo', text);
-        assert.ok(pcm.every(Number.isFinite));
+        assert.ok(pcm.every(value => value === 0));
         assert.equal(jaw(syllables, .1), 0);
+    }
+});
+
+test('the cartridge calls keep their rhythm after another pilot has used the radio', () => {
+    const text = 'Treffer! Bleib in Bewegung!';
+    const call = () => speak('mira', text, { mood: 'alarm' });
+    const first = call();
+    assert.ok(first.duration < 1.4);
+    assert.equal(first.syllables[0].shape, SPEAKERS.mira.lead);
+    const other = speak('brakk', text, { mood: 'alarm' });
+    assert.notEqual(first.syllables[0].shape, other.syllables[0].shape);
+    assert.deepEqual(call(), first);
+});
+
+test('a short film shot fits the voice, mouth movement and radio tail, even for the slowest pilot', () => {
+    const seconds = 1.75;
+    for (const speaker of ['bo', 'pip', 'echo']) {
+        const { duration, syllables, pcm } = speak(speaker, 'Bleibt auf Kurs. Achtung, die Fähre dreht ab!', {
+            radio: speaker === 'echo', mood: 'hurt', seconds
+        });
+        assert.ok(duration <= seconds + 1e-8);
+        assert.ok(syllables.at(-1).at + syllables.at(-1).length < duration);
+        assert.equal(jaw(syllables, duration), 0);
+        assert.ok(pcm.every(v => Math.abs(v) <= .861));
+        assert.ok(pcm.at(-1) === 0 && pcm[0] === 0);
     }
 });

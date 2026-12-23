@@ -80,10 +80,14 @@ export class Movie {
 
     cut(shot) {
         this.shot = shot;
-        // the voice fills the shot but for a breath at both ends, and its syllables move the jaw
+        // The voice shares the character's expression and drives the jaw.
         this.audio.hush();
         this.syllables = shot.speaker && shot.line
-            ? this.audio.speak(shot.speaker, shot.line, { seconds: Math.min(shot.seconds - .54, shot.line.length * .085), radio: shot.speaker === 'echo' || shot.speaker === 'nico', delay: .26 }).syllables : [];
+            ? this.audio.speak(shot.speaker, shot.line, {
+                mood: ({ angry: 'alarm', concerned: 'hurt', happy: 'glad' })[shot.mood] ?? 'calm',
+                seconds: Math.min(shot.seconds - .54, shot.line.length * .085),
+                radio: shot.speaker === 'echo' || shot.speaker === 'nico', delay: .26
+            }).syllables : [];
         this.railHits = 0;
         if (shot.cue && shot.cue !== 'rails') this.audio.play(shot.cue, .65);
         $('film-caption').hidden = !shot.line;

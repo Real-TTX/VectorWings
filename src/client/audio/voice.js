@@ -1,89 +1,84 @@
-// The squadron talks: a small speech synthesizer that mumbles the text of a line in the language of the pilots. It keeps the rhythm, the vowels and the kind of
-// every consonant, so a line sounds like itself, but nobody says real words: a pulse (the throat) runs through four resonances (the mouth), noise makes
-// the consonants, and the radio cuts off everything above and below. Pure functions without Web Audio.
+// Original squadron chatter. Render a small bank of voiced syllables in code and
+// play it like a cartridge sampler. The text sets the beats, not a pronunciation.
 import { random } from './instruments.js';
-export const VOICE_RATE = 24000;
+export const VOICE_RATE = 16000;
 
-// Resonances of the vowels in Hz.
-const MOUTH = {
-    a: [760, 1260, 2550], e: [430, 2020, 2680], ä: [610, 1780, 2560], i: [290, 2280, 3010], o: [450, 860, 2500], u: [320, 760, 2380], ö: [420, 1540, 2330], ü: [300, 1760, 2290]
-};
-const GLIDES = { ei: ['a', 'i'], ai: ['a', 'i'], ey: ['a', 'i'], au: ['a', 'u'], eu: ['o', 'i'], äu: ['o', 'i'], ie: ['i', 'i'], aa: ['a', 'a'], ee: ['e', 'e'], oo: ['o', 'o'] };
-// The consonant before a vowel: how long it takes and what it is made of.
-const ONSETS = {
-    stop: { length: .036, noise: 1900 }, hard: { length: .044, noise: 3300 }, hiss: { length: .07, noise: 5600 }, hush: { length: .07, noise: 2900 }, breath: { length: .04, noise: 1500 },
-    hum: { length: .05 }, flow: { length: .036 }, none: { length: .012 }
-};
-const kind = letters => !letters ? 'none' : /sch|ch|j/.test(letters) ? 'hush' : /[szßxc]/.test(letters) ? 'hiss' : /[fvw]/.test(letters) ? 'breath' : /[ptkq]/.test(letters) ? 'hard'
-    : /[bdg]/.test(letters) ? 'stop' : /[mn]/.test(letters) ? 'hum' : /[lr]/.test(letters) ? 'flow' : 'breath';
+const GLIDES = { ei: 'ai', ai: 'ai', ey: 'ai', au: 'au', eu: 'oi', äu: 'oi', ie: 'ii', aa: 'aa', ee: 'ee', oo: 'oo' };
 
-/** pitch in Hz, size of the head (a small one has high resonances), pace in syllables a second, rasp, breath, purr (trembling), sway of the melody. */
+// Each pilot favours two mouth shapes. Pitch is in Hz, size scales the vocal
+// tract resonances, pace is syllables per second and turn bends a single call.
 export const SPEAKERS = {
-    mira:  { pitch: 218, size: 1.13, pace: 7.4, rasp: .05, breath: .05, purr: 0,   sway: .16 },
-    brakk: { pitch: 98,  size: .86,  pace: 6.3, rasp: .5,  breath: .07, purr: .1,  sway: .1 },
-    sola:  { pitch: 176, size: 1.04, pace: 6.8, rasp: .12, breath: .1,  purr: .2,  sway: .2 },
-    pip:   { pitch: 312, size: 1.32, pace: 8.6, rasp: 0,   breath: .08, purr: 0,   sway: .3 },
-    rico:  { pitch: 142, size: .97,  pace: 8.1, rasp: .18, breath: .05, purr: 0,   sway: .24 },
-    penny: { pitch: 268, size: 1.22, pace: 8,   rasp: .02, breath: .09, purr: 0,   sway: .22 },
-    bo:    { pitch: 112, size: .9,   pace: 5.7, rasp: .3,  breath: .1,  purr: .05, sway: .08 },
-    nima:  { pitch: 201, size: 1.09, pace: 7,   rasp: .06, breath: .14, purr: .08, sway: .18 },
-    nico:  { pitch: 285, size: 1.27, pace: 7.2, rasp: .04, breath: .08, purr: 0,   sway: .26 },
-    // the copied voice of Mira: every syllable on the same tone
-    echo:  { pitch: 214, size: 1.13, pace: 5.4, rasp: .1,  breath: .03, purr: .55, sway: .02 }
+    mira:  { pitch: 228, size: 1.10, pace: 9.4, rasp: .07, turn: -.18, lead: 'wa',  answer: 'da' },
+    brakk: { pitch: 129, size: .81,  pace: 7.8, rasp: .48, turn: -.19, lead: 'gra', answer: 'bo' },
+    sola:  { pitch: 183, size: 1.03, pace: 8.6, rasp: .14, turn:  .24, lead: 'nya', answer: 'we' },
+    pip:   { pitch: 312, size: 1.33, pace: 11,  rasp: .02, turn:  .18, lead: 'wi',  answer: 'bo' },
+    rico:  { pitch: 152, size: .94,  pace: 10,  rasp: .22, turn: -.32, lead: 'da',  answer: 'gra' },
+    penny: { pitch: 259, size: 1.18, pace: 9.8, rasp: .04, turn:  .22, lead: 'we',  answer: 'nya' },
+    bo:    { pitch: 103, size: .88,  pace: 7.2, rasp: .27, turn: -.14, lead: 'bo',  answer: 'wa' },
+    nima:  { pitch: 193, size: 1.13, pace: 8.4, rasp: .11, turn:  .14, lead: 'we',  answer: 'wu' },
+    nico:  { pitch: 278, size: 1.21, pace: 9.2, rasp: .05, turn: -.21, lead: 'nya', answer: 'wi' },
+    echo:  { pitch: 223, size: 1.10, pace: 8.2, rasp: .07, turn:  .00, lead: 'wa',  answer: 'da' }
 };
-/** How a line is said: alarm (faster and higher), hurt (trembling), glad. */
-const MOODS = { calm: { pace: 1, pitch: 1, sway: 1, shake: 0 }, alarm: { pace: 1.16, pitch: 1.13, sway: 1.5, shake: 0 }, hurt: { pace: .95, pitch: 1.18, sway: 1.7, shake: .05 }, glad: { pace: 1.07, pitch: 1.08, sway: 1.9, shake: 0 } };
+const MOODS = {
+    calm:  { pace: 1, pitch: 1, swing: 1 },
+    alarm: { pace: 1.13, pitch: 1.10, swing: 1.16 },
+    hurt:  { pace: .94, pitch: 1.08, swing: 1.3 },
+    glad:  { pace: 1.06, pitch: 1.07, swing: 1.4 }
+};
+const VOWELS = { a: 'wa', ä: 'nya', e: 'we', i: 'wi', o: 'bo', u: 'wu', ö: 'we', ü: 'wi' };
 
-/** "Danke, Mira!" → syllables { at, length, onset, from, to, pitch, level } and the duration. `seconds` stretches the line into a shot of a film. */
+/** A little pickup, accented pairs and triplets, then space for a breath.
+ * The same timeline drives the portrait and the mouths on the bridge. */
 export function phrase(speaker, text, { mood = 'calm', seconds = null } = {}) {
     const voice = SPEAKERS[speaker] ?? SPEAKERS.mira, tone = MOODS[mood] ?? MOODS.calm;
-    const tokens = text.toLowerCase().match(/[a-zß]*?(?:äu|ei|ai|ey|au|eu|ie|aa|ee|oo|[aeiouäöüy])|[.,;:?!…–-]+|[a-zß]+/g) ?? [];
     let hash = 7;
     for (const letter of text) hash = (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0;
     const rnd = random(hash), syllables = [];
-    let at = 0, first = 0;
     const beat = 1 / (voice.pace * tone.pace);
-    // the melody of a sentence falls, a question rises at its end, an exclamation starts high
-    const sentence = mark => {
-        const all = syllables.slice(first), n = all.length;
-        all.forEach((syllable, i) => {
-            const u = n > 1 ? i / (n - 1) : 1;
-            const line = mark.includes('?') ? -.25 + 1.2 * u * u : mark.includes('!') ? .75 - .95 * u : .4 - .75 * u;
-            syllable.pitch = tone.pitch * (1 + voice.sway * tone.sway * (line + (rnd() - .5) * .75 + (syllable.stress ? .35 : 0)));
-        });
-        if (n) { const last = all[n - 1]; last.length *= 1.4; at = last.at + last.length; }
-        first = syllables.length;
-    };
-    for (const token of tokens) {
-        if (/^[.,;:?!…–-]/.test(token)) {
-            sentence(token);
-            at += /[.?!]/.test(token) ? .2 : token.includes('…') ? .3 : .11;
-            continue;
+    let at = 0, pause = 0, group = 0;
+    for (const [, words, mark] of text.toLowerCase().matchAll(/([^.,;:?!…–-]+)([.,;:?!…–-]*)/g)) {
+        const vowels = words.match(/äu|ei|ai|ey|au|eu|ie|aa|ee|oo|[aeiouäöüy]/g) ?? [];
+        if (!vowels.length) continue;
+        at += pause;
+        const question = mark.includes('?'), call = mark.includes('!');
+        let left = 0, count = 0;
+        for (const [i, vowel] of vowels.entries()) {
+            const [from, to = from] = GLIDES[vowel] ?? (vowel === 'y' ? 'ü' : vowel);
+            if (!left) {
+                if (i) at += beat * (.15 + rnd() * .41);
+                group++;
+                const rest = vowels.length - i;
+                count = left = rest <= 3 ? rest : rest === 4 ? 2 : rnd() < .6 ? 3 : 2;
+            }
+            const first = left === count, last = i === vowels.length - 1;
+            const stress = first || from !== to;
+            let shape = VOWELS[to];
+            if (first) shape = group % 2 ? voice.lead : VOWELS[from];
+            else if (left === 1 && rnd() < .65) shape = voice.answer;
+            // Occasionally double a short call, like tapping the same sample key.
+            else if (!last && rnd() < .45) shape = syllables.at(-1).shape;
+            const unit = last ? 1.32 : first ? 1.07 : left === 1 ? .92 : .78;
+            const length = beat * unit * (.84 + rnd() * .30);
+            const u = i / Math.max(1, vowels.length - 1);
+            const line = question ? -.06 + .31 * u * u : (call ? .14 : .06) - .18 * u;
+            const accent = first ? (group % 2 ? .095 : -.085) : left === 1 ? (group % 2 ? -.10 : .13) : -.12;
+            const pitch = speaker === 'echo' ? 1 : tone.pitch * (1 + tone.swing * (line + accent + (rnd() - .5) * .14));
+            syllables.push({ at, length, from, to, shape, pitch, level: stress ? 1 : last ? .92 : .78, stress });
+            at += length + beat * .065;
+            left--;
         }
-        const match = /^([a-zß]*?)(äu|ei|ai|ey|au|eu|ie|aa|ee|oo|[aeiouäöüy])$/.exec(token);
-        if (!match) {
-            // what closes a word makes its last syllable longer
-            const last = syllables.at(-1);
-            if (last && !last.closed) { const more = Math.min(.05, token.length * .016); last.length += more; at += more; last.closed = true; }
-            continue;
-        }
-        const [, before, vowel] = match, [from, to] = GLIDES[vowel] ?? [vowel === 'y' ? 'ü' : vowel, vowel === 'y' ? 'ü' : vowel];
-        const stress = from !== to || (rnd() < .3 && vowel !== 'e');
-        const length = beat * (stress ? 1.18 : vowel === 'e' ? .82 : 1) * (.94 + rnd() * .12);
-        syllables.push({ at, length, onset: kind(before), from, to, stress, pitch: 1, level: stress ? 1 : .8 });
-        at += length;
+        pause = /[.?!]/.test(mark) ? .16 : mark.includes('…') ? .24 : .095;
     }
-    sentence('.');
-    let duration = at;
-    if (seconds && syllables.length) {
-        const factor = Math.min(1.7, Math.max(.6, seconds / duration));
-        for (const syllable of syllables) { syllable.at *= factor; syllable.length *= factor; }
-        duration *= factor;
+    // Leave space between calls in longer shots instead of stretching vowels.
+    const factor = seconds > 0 && at ? Math.min(1.65, seconds / at) : 1;
+    for (const s of syllables) {
+        s.at *= factor;
+        s.length *= Math.min(factor, 1.22);
     }
-    return { syllables, duration };
+    return { syllables, duration: at * factor };
 }
 
-/** State variable filter. tune() is the expensive part, so it is called once every CONTROL samples and not for each. */
+/** State variable filter. Update the moving formants once per millisecond. */
 class Resonance {
     constructor(cutoff = 1000, q = 1) { this.a = this.b = this.low = this.high = 0; this.tune(cutoff, q); }
     tune(cutoff, q) {
@@ -101,75 +96,101 @@ class Resonance {
         return v1 * this.k;
     }
 }
-const CONTROL = 24, SHARP = [7, 11, 13], LOUD = [1, .62, .3];
+// The mouth opens quickly from a closed consonant, then curls back.
+// Frequencies are the first three formants. Each fragment has its own pitch attack.
+const SHAPES = {
+    wa:  [305,  820,  800, 1320, 2590, .28],
+    da:  [420, 1900,  710, 1570, 2680, .09],
+    bo:  [280,  750,  585, 1000, 2350, .16],
+    we:  [340, 1030,  525, 1830, 2450, .22],
+    wi:  [425, 1120,  380, 2060, 2740, .24],
+    nya: [275, 2100,  705, 1740, 2620, .39],
+    gra: [410, 1060,  765, 1130, 2050, .19],
+    wu:  [550, 1080,  370,  840, 2430, .25]
+};
+const cache = new Map();
 
-/** The line as sound: { pcm, syllables, duration }. `radio`: through the cockpit radio with its click, else as on the bridge. */
-export function speak(speaker, text, { mood = 'calm', seconds = null, radio = true } = {}) {
-    const voice = SPEAKERS[speaker] ?? SPEAKERS.mira, { shake } = MOODS[mood] ?? MOODS.calm;
-    const { syllables, duration } = phrase(speaker, text, { mood, seconds });
-    const lead = radio ? .07 : .01, tail = radio ? .12 : .06;
-    const pcm = new Float32Array(Math.ceil((duration + lead + tail) * VOICE_RATE)), rnd = random(99);
-    const mouth = [500, 1500, 2550], resonances = mouth.map((hz, j) => new Resonance(hz * voice.size, SHARP[j])), top = new Resonance(3700 * voice.size, 6), spit = new Resonance();
-    const high = new Resonance(340, .7), low = new Resonance(3500, .8);
-    let phase = 0, open = 0, before = 0, frequency = voice.pitch, loud = 0, n = 0, odd = 0, level = 0, noise = 0, step = 0, purr = 1, on = 0;
-    const slide = 1 - (1 - .0026) ** CONTROL, bend = 1 - (1 - .0016) ** CONTROL, follow = 3 * (1 - Math.exp(-1 / (.012 * VOICE_RATE)));
-    // slow things (the melody, the shape of the mouth) once for 24 samples
-    const control = t => {
-        while (n < syllables.length - 1 && t >= syllables[n + 1].at) n++;
-        const s = syllables[n];
-        level = noise = 0;
-        if (s && t >= s.at && t < s.at + s.length) {
-            const { length, noise: hiss = 0 } = ONSETS[s.onset], onset = Math.min(length, s.length * .42), x = t - s.at, hard = s.onset === 'hard', burst = hard || s.onset === 'stop';
-            let nasal = false;
-            if (x < onset) {
-                const u = x / onset;
-                nasal = s.onset === 'hum' || s.onset === 'flow';
-                level = nasal ? .34 : s.onset === 'none' ? .5 + .5 * u : burst ? 0 : .12;
-                noise = burst ? (u > .55 ? (hard ? .85 : .5) : 0) : hiss ? Math.sin(Math.PI * Math.min(1, u * 1.15)) * (s.onset === 'breath' ? .35 : .55) : 0;
-                if (hiss) spit.tune(hiss * (.7 + .3 * voice.size), 1.3);
-            } else {
-                const u = (x - onset) / (s.length - onset);
-                level = s.level * (u > .72 ? 1 - .62 * (u - .72) / .28 : 1);
-            }
-            const u = Math.max(0, Math.min(1, (x / s.length - .3) / .5)), from = MOUTH[s.from], to = MOUTH[s.to];
-            for (let j = 0; j < 3; j++) {
-                const target = nasal && j === 0 ? 280 : nasal && j === 2 ? 2300 : (from[j] + (to[j] - from[j]) * u) * (nasal ? .8 : 1);
-                mouth[j] += (target - mouth[j]) * slide;
-                resonances[j].tune(mouth[j] * voice.size, SHARP[j]);
-            }
-            frequency += (voice.pitch * s.pitch * (1 - .05 * x / s.length) - frequency) * bend;
+function fragment(voice, shape) {
+    const key = voice.pitch + shape;
+    if (cache.has(key)) return cache.get(key);
+    const [f1, f2, v1, v2, v3, attack] = SHAPES[shape];
+    const sample = new Float32Array(VOICE_RATE * .32);
+    const a = new Resonance(), b = new Resonance(), c = new Resonance(v3 * voice.size, 6);
+    const rnd = random(voice.pitch + v2);
+    let phase = .2, pulse = 0, cycle = 0, step = 0, pitch = 1, power = 0;
+    for (let i = 0; i < sample.length; i++) {
+        if (i % 16 === 0) {
+            const u = Math.min(1, i / (VOICE_RATE * .115));
+            const mouth = Math.min(1, u / attack) * (1 - 1.18 * Math.max(0, u - .60));
+            a.tune((f1 + (v1 - f1) * mouth) * voice.size, 4);
+            b.tune((f2 + (v2 - f2) * mouth) * voice.size, 6);
+            const bend = .81 + .37 * Math.min(1, u / attack) + voice.turn * Math.min(1, u * 1.5) - .20 * u;
+            step = voice.pitch * bend / VOICE_RATE;
         }
-        step = frequency * (1 + shake * Math.sin(2 * Math.PI * 7.3 * t) + .006 * Math.sin(2 * Math.PI * 5.1 * t)) / VOICE_RATE;
-        purr = 1 - voice.purr * (.5 + .5 * Math.sin(2 * Math.PI * (speaker === 'echo' ? 46 : 27) * t));
-        // the click when the button goes down and up, and a little hiss as long as it is held
-        on = t < 0 ? (t > -.055 ? .3 * Math.exp(t * 34 + .4) : 0) : t > duration ? .32 * Math.exp(-(t - duration) * 38) : .014;
-    };
-    for (let i = 0; i < pcm.length; i++) {
-        if (i % CONTROL === 0) control(i / VOICE_RATE - lead);
-        loud += (level - loud) * follow;
-        phase += step;
-        if (phase >= 1) { phase -= 1; odd ^= 1; }
-        // the throat opens slowly and closes fast; a rasp leaves out part of every second pulse
-        const pulse = phase < .42 ? (phase / .42) ** 2 * (3 - 2 * phase / .42) : phase < .58 ? 1 - ((phase - .42) / .16) ** 2 : 0;
-        open = pulse * (odd ? 1 - voice.rasp : 1);
-        const x = ((open - before) * 34 + (rnd() - .5) * voice.breath * (.4 + open)) * loud * purr;
-        before = open;
-        let v = top.run(x) * .13 + x * .03;
-        for (let j = 0; j < 3; j++) v += resonances[j].run(x) * LOUD[j];
-        if (noise) v += spit.run(rnd() * 2 - 1) * noise * .5;
-        if (radio) {
-            high.run(v);
-            low.run(Math.tanh(1.7 * high.high) + (rnd() * 2 - 1) * on);
-            v = low.low;
+        phase += step * pitch;
+        if (phase >= 1) {
+            phase--;
+            cycle++;
+            pitch = 1 + (rnd() - .5) * (.022 + voice.rasp * .22);
         }
-        pcm[i] = v;
+        const previous = pulse;
+        pulse = phase < .47 ? (phase / .47) ** 2 * (3 - 2 * phase / .47) : phase < .62 ? 1 - ((phase - .47) / .15) ** 2 : 0;
+        const throat = .14 * (pulse - previous) / step * (cycle % 2 ? 1 - voice.rasp : 1);
+        const x = throat + (rnd() - .5) * (.065 + voice.rasp * .18);
+        const value = .24 * x + a.run(x) + .64 * b.run(x) + .39 * c.run(x);
+        sample[i] = Math.tanh(2.45 * value);
+        power += sample[i] ** 2;
     }
-    let peak = 1e-6, sum = 0, voiced = 0;
-    for (const v of pcm) { peak = Math.max(peak, Math.abs(v)); if (Math.abs(v) > .02) { sum += v * v; voiced++; } }
-    // equally loud, whoever talks
-    const gain = Math.min(.9 / peak, .17 / Math.sqrt(sum / Math.max(1, voiced)));
-    for (let i = 0; i < pcm.length; i++) pcm[i] *= gain * Math.min(1, i / 60, (pcm.length - i) / 60);
-    return { pcm, syllables: syllables.map(s => ({ ...s, at: s.at + lead })), duration: duration + lead + tail };
+    const gain = .26 / Math.sqrt(power / sample.length);
+    for (let i = 0; i < sample.length; i++) sample[i] *= gain;
+    cache.set(key, sample);
+    return sample;
+}
+
+/** One bounded sample bank shared by the HUD and film player. The rate changes
+ * pitch and mouth size together. Stop each note cleanly before the next one. */
+export function speak(speaker, text, { mood = 'calm', seconds = null, radio = true } = {}) {
+    const voice = SPEAKERS[speaker] ?? SPEAKERS.mira;
+    const lead = radio ? .035 : .01, tail = radio ? .056 : .025;
+    const line = phrase(speaker, text, { mood, seconds: seconds && Math.max(.01, seconds - lead - tail) });
+    const duration = lead + line.duration + tail;
+    const pcm = new Float32Array(Math.ceil(duration * VOICE_RATE));
+    if (!line.syllables.length) return { pcm, syllables: [], duration };
+    const rnd = random(99);
+    for (const s of line.syllables) {
+        s.at += lead;
+        const sample = fragment(voice, s.shape), start = Math.round(s.at * VOICE_RATE);
+        const length = Math.round(s.length * VOICE_RATE);
+        let cursor = 0;
+        for (let i = 0; i < length && cursor < sample.length - 1; i++) {
+            const u = i / length, j = cursor | 0;
+            const env = Math.min(1, u * 8, (1 - u) * 2.4, (sample.length - cursor) / 160);
+            const wave = sample[j] + (sample[j + 1] - sample[j]) * (cursor - j);
+            pcm[start + i] = wave * env * s.level;
+            cursor += s.pitch * (1 - .175 * u + (mood === 'hurt' ? .067 * Math.sin(i * .004) : 0));
+        }
+    }
+
+    const high = new Resonance(radio ? 280 : 125, .72), low = new Resonance(radio ? 2750 : 4050, .78);
+    let sum = 0, voiced = 0, peak = 0;
+    for (let i = 0; i < pcm.length; i++) {
+        high.run(pcm[i]);
+        let value = high.high;
+        // A 23 ms delayed copy gives the impostor a metallic double voice.
+        if (speaker === 'echo' && i >= 370) value += .27 * pcm[i - 370];
+        if (radio) {
+            const edge = Math.min(i, pcm.length - i);
+            if (edge < 400) value += (rnd() - .5) * .10 * Math.sin(Math.PI * edge / 400);
+            value = Math.round(Math.tanh(value * 1.82) * 63) / 63;
+        }
+        low.run(value);
+        const v = pcm[i] = low.low * Math.min(1, i / 90, (pcm.length - i - 1) / 140);
+        peak = Math.max(peak, Math.abs(v));
+        if (Math.abs(v) > .02) { sum += v * v; voiced++; }
+    }
+    const gain = voiced ? Math.min(.86 / peak, .15 / Math.sqrt(sum / voiced)) : 1;
+    for (let i = 0; i < pcm.length; i++) pcm[i] *= gain;
+    return { pcm, syllables: line.syllables, duration };
 }
 
 /** How far the mouth is open (0–1) at a time of the line, for the faces. */
