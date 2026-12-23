@@ -116,6 +116,11 @@ final class TestMaster {
         }
         if request.path.hasPrefix("/vectorwings/hub") { return hub(request, reply) }
         if request.path == "/link" { return reply("200 OK", "text/html", page) }
+        if request.method == "DELETE", request.path == "/api/matgame/account", let token = request.token, accounts[token] != nil {
+            accounts[token] = nil
+            pilot = nil
+            return reply("204 No Content", "text/plain", "")
+        }
         let (status, answer) = api(request)
         let isSlow = ["/api/matgame/account/upgrade", "/api/matgame/token/revoke"].contains(request.path)
         queue.asyncAfter(deadline: .now() + (isSlow ? delay : 0)) { reply(status, "application/json", Self.text(answer)) }

@@ -157,6 +157,30 @@ final class AccountTests: GameTestCase {
         button("KAMPAGNE")
     }
 
+    /// The App Store wants it inside the app: whoever makes an account there can delete it there. The game asks first and goes on as a new guest.
+    func testAnAccountIsDeleted() throws {
+        try start()
+        button("KONTO").tap()
+        button("KONTO ANLEGEN").tap()
+        let name = app.webViews.textFields["ANMELDENAME"], password = app.webViews.secureTextFields["PASSWORT"]
+        name.tap()
+        name.typeText("falke")
+        password.tap()
+        password.typeText("langgenug\n")
+        line("Angemeldet als Falke.")
+        button("KONTO LÖSCHEN").tap()
+        line("Konto Falke löschen?")
+        shot("account-delete")
+        button("ABBRECHEN").tap()
+        line("Angemeldet als Falke.")
+        button("KONTO LÖSCHEN").tap()
+        button("ENDGÜLTIG LÖSCHEN").tap()
+        line("Du fliegst als Gast.")
+        shot("account-deleted")
+        button("KONTO LÖSCHEN").tap()
+        line("Gastkonto löschen?")
+    }
+
     /// Without the master the pilot flies offline. The app finds it again by itself when he comes back, and says so. KONTO shows it all along. On a phone the
     /// main menu has no room for the line about the connection, there a notice says that it broke. The pilot file goes along: nobody is asked for it twice.
     func testConnectionComesAndGoes() throws {

@@ -102,7 +102,7 @@ test('whoever leaves while MatGame makes the account gets the answer as a notice
     made.reject(new Error('Diesen Anmeldenamen gibt es schon.'));
     await app.last;
     assert.deepEqual(app.said, ['Diesen Anmeldenamen gibt es schon.']);
-    assert.deepEqual(buttons(), ['account-create', 'account-link']);
+    assert.deepEqual(buttons(), ['account-create', 'account-link', 'account-delete']);
     element('account-create').onclick();
     assert.match(hint(), /^Dein Fortschritt bleibt\./);
 
@@ -138,7 +138,7 @@ test('signing out: the screen says that it works until the guest flies, also whe
     assert.deepEqual([app.forgotten, buttons(), hint()], [true, [], 'Moment …']);
     back.resolve();
     await app.last;
-    assert.deepEqual([app.said, buttons()], [['Abgemeldet. Du fliegst wieder als Gast.'], ['account-create', 'account-link']]);
+    assert.deepEqual([app.said, buttons()], [['Abgemeldet. Du fliegst wieder als Gast.'], ['account-create', 'account-link', 'account-delete']]);
 });
 
 test('deleting the account: a question first, then the pilot flies on as a guest', async () => {
@@ -152,7 +152,7 @@ test('deleting the account: a question first, then the pilot flies on as a guest
     element('account-delete').onclick();
     element('account-erase').onclick();
     await app.last;
-    assert.deepEqual([deleted, app.forgotten, app.said, buttons()], [1, true, ['Dein Konto ist gelöscht.'], ['account-create', 'account-link']]);
+    assert.deepEqual([deleted, app.forgotten, app.said, buttons()], [1, true, ['Dein Konto ist gelöscht.'], ['account-create', 'account-link', 'account-delete']]);
 });
 
 test('an account MatGame could not delete stays signed in', async () => {

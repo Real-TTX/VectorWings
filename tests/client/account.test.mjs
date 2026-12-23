@@ -9,7 +9,7 @@ const konto = state => accountView({ app: true, fixed: true, connection: 'online
 
 test('KONTO: a guest can get an account or sign in, and nobody promises that the progress goes along', () => {
     const view = konto({ account: guest });
-    assert.deepEqual(view.parts, ['account-create', 'account-link']);
+    assert.deepEqual(view.parts, ['account-create', 'account-link', 'account-delete']);
     assert.match(view.hint, /^Du fliegst als Gast\. Leg ein Konto an/);
     assert.doesNotMatch(view.hint, /[Vv]erknüpf/);
 });
@@ -50,6 +50,7 @@ test('KONTO: deleting the account asks first and says what is lost', () => {
     const view = konto({ account: pilot, step: 'delete' });
     assert.deepEqual([view.lead, view.parts], ['Konto Fuchs löschen?', ['account-erase', 'account-cancel']]);
     assert.match(view.hint, /in allen Spielen von MatGame gehen verloren/);
+    assert.deepEqual([konto({ account: guest, step: 'delete' }).lead, konto({ account: guest, step: 'delete' }).parts], ['Gastkonto löschen?', ['account-erase', 'account-cancel']]);
     // only MatGame can delete it
     assert.deepEqual(konto({ account: pilot, step: 'delete', connection: 'lost' }).parts, ['reconnect']);
 });

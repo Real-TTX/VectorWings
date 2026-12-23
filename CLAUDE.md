@@ -37,7 +37,7 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
   `MATGAME_ONLINE=1` also a guest on the real master in a Kernjagd – it makes a guest account there).
   The iOS app plays against one master (Info.plist `MatGameFixedServer`, app.info `fixedServer`, https://games.matcloud.info): no server choice, `boot()` signs in as
   a guest with the pilot's call sign, and the menu entry SERVER becomes KONTO (`ui/account.js`): the guest gets an account and keeps its progress, or signs in with
-  another one after a question, because its progress stays behind; ABMELDEN goes back to a guest, KONTO LÖSCHEN deletes the account on the master after a question (Apple asks for it). A master forgets a device after half a year without a start: when an account
+  another one after a question, because its progress stays behind; ABMELDEN goes back to a guest, KONTO LÖSCHEN deletes the account or the guest on the master after a question (Apple asks for both). A master forgets a device after half a year without a start: when an account
   flew here before (`vectorwings.account`), the app says that it flies as a guest now (`forgotten`). Without the master, or when it does not answer in 15 seconds, the app
   flies offline; it looks for the master again by itself in the menus (`look()`: the network or the pilot is back) and says so. When MatGame wants a newer app (426 from
   the game or its hub, a newer platform protocol) it flies offline too, and a notice and KONTO say that only an update helps (connection `outdated`). A side that knows
@@ -113,6 +113,7 @@ src/client               the browser part (bundled):
 src/VectorWings.Module/wwwroot   index.html, flight.css, navigation.css (formation and campaign chart), instruments.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
 ios/                     the iOS app: project.yml (XcodeGen), App/VectorWingsApp.swift (MatGameView), Resources (icon), UITests (FlightTests, AccountTests), scripts (mac.sh, build.sh, testflight.sh, check-release.sh)
+store/texts.mjs          the texts for the App Store, checked against Apple's limits (`node store/texts.mjs`)
 branding/                icon.svg (the mark), icon-bleed.svg (the iOS icon)
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```

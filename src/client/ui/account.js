@@ -38,11 +38,13 @@ export function accountView({ app = false, fixed = false, connection, account = 
     if (connection === 'outdated') return view([], OUTDATED + ' Bis dahin fliegst du offline. Dieser Fortschritt bleibt auf diesem Gerät.');
     if (!online) return view(['reconnect'], 'Keine Verbindung zu MatGame. Du fliegst offline mit der Crew. Dieser Fortschritt bleibt auf diesem Gerät.');
     if (!account) return guests ? view(['guest', 'account-link'], GUEST + ACCOUNT) : view(['account-link'], ACCOUNT);
-    if (!account.isGuest && step === 'delete') {
-        return view(['account-erase', 'account-cancel'], 'Fortschritt und Medaillen in allen Spielen von MatGame gehen verloren. Das lässt sich nicht zurücknehmen.', `Konto ${account.name} löschen?`);
+    // the App Store wants it for the guest too, whom the app has made by itself
+    if (step === 'delete') {
+        return view(['account-erase', 'account-cancel'], 'Fortschritt und Medaillen in allen Spielen von MatGame gehen verloren. Das lässt sich nicht zurücknehmen.',
+            account.isGuest ? 'Gastkonto löschen?' : `Konto ${account.name} löschen?`);
     }
     if (!account.isGuest) return view(['account-logout', 'account-delete'], `Angemeldet als ${account.name}. Fortschritt und Medaillen liegen in deinem MatGame-Konto.`);
-    return view(['account-create', 'account-link'], 'Du fliegst als Gast. Leg ein Konto an, dann bleiben Fortschritt und Medaillen auf allen Geräten.');
+    return view(['account-create', 'account-link', 'account-delete'], 'Du fliegst als Gast. Leg ein Konto an, dann bleiben Fortschritt und Medaillen auf allen Geräten.');
 }
 
 /** Signing in with another account leaves the guest and everything it has flown behind. Unknown progress counts as flown. */
