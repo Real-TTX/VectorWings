@@ -1,7 +1,7 @@
 # VectorWings
 
 Ein Low-Poly-Weltraumshooter im Stil der klassischen Schienen-Shooter: eine **Koop-Kampagne** mit sieben Kapiteln und Bossen für ein bis vier Piloten,
-dazu die Allrange-Arena mit **Kernjagd** (jedes Schiff trägt drei Schildkerne – wer zuletzt fliegt, gewinnt) und **Treffer auf Zeit**.
+dazu die Arena mit **Kernjagd** (jedes Schiff trägt drei Schildkerne – wer zuletzt fliegt, gewinnt) und **Treffer auf Zeit**.
 Freie Plätze fliegt die Crew: Mira, Brakk, Sola und Pip.
 
 ## Starten
@@ -13,7 +13,7 @@ Freie Plätze fliegt die Crew: Mira, Brakk, Sola und Pip.
 | Administration | `/Admin/VectorWings` im jeweiligen MatGame-Host |
 | pgAdmin in Dev und Local | http://localhost:2778/ |
 | Windows | VectorWings-App mit MatGame-Serverwahl und Offline-Spiel gegen die Crew |
-| iPhone und iPad | VectorWings-App (`ios/`, MatGame-Hülle für iOS) mit Serverwahl und Offline-Spiel gegen die Crew; Querformat auf dem iPhone |
+| iPhone und iPad | VectorWings-App (`ios/`, MatGame-Hülle für iOS): online als Gast oder mit MatGame-Konto auf games.matcloud.info, sonst offline gegen die Crew; Querformat auf dem iPhone |
 
 ```powershell
 docker compose up -d                                  # Release
@@ -43,7 +43,7 @@ docker compose -f compose.local.yml up -d --build     # lokal gebaut (MatGame li
 | Smart-Bombe (nochmal = zünden) | B | B | Bombe |
 | Boost / Bremse | Umschalt / Strg | RB / LB | Boost / Bremse |
 | Fassrolle antippen, Neigen halten | Q / E | LT / RT | Links / Rechts |
-| Looping (Arena: Wende) | R | Y | Looping |
+| Looping (Arena: Wende) | R | Y | Loop |
 | Cockpit-/Verfolgerkamera · Pause | C · Esc | Back · Start | Kamerasymbol · II |
 
 Auf dem Handy ist der erste Kontakt auf der linken Bildschirmhälfte die Mitte des Sticks. **Optionen** und **Pause** bieten einen festen Stick, die Empfindlichkeit von 60 bis 160 Prozent und optionales Dauerfeuer bei aufgelegtem Daumen. Beim Aufladen mit LOCK setzt das Dauerfeuer aus. Das Gerät speichert die Einstellungen.

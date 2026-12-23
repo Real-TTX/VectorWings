@@ -16,6 +16,7 @@ public sealed class VectorWingsLocal : ILocalGame
     private ILocalHost host = null!;
     private Task? loop;
     private Room? room;
+    private bool paused;
     private LocalProgress progress = new(0, [], 0, [], [], null);
 
     public string GameId => "vectorwings";
@@ -78,6 +79,7 @@ public sealed class VectorWingsLocal : ILocalGame
                 "Ship" when room is not null && args.Count == 1 => Ship(args[0].GetInt32()),
                 "Start" when room is not null => Start(),
                 "Report" when args.Count == 1 => Report(args[0].Deserialize<Report>(LocalJson.Options)),
+                "Pause" when args.Count == 1 => Pause(args[0].GetBoolean()),
                 "Leave" => Leave(),
                 "Join" => throw new InvalidOperationException("Offline gibt es keine anderen Partien."),
                 _ => throw new InvalidOperationException("Unbekannter Befehl.")
@@ -93,6 +95,7 @@ public sealed class VectorWingsLocal : ILocalGame
             throw new InvalidOperationException("Dieser Spielmodus oder diese Mission ist unbekannt.");
         if (selection == GameMode.Campaign && !Levels.Unlocked(progress.Cleared, []).Contains(mission))
             throw new InvalidOperationException("Diese Mission ist noch gesperrt.");
+        paused = false;
         room = new Room("LOKAL", selection, mission, true, Random.Shared.Next());
         var profile = PilotProfile.Clean(callsign, avatar, ship, progress.Pilot?.Callsign ?? host.PlayerName);
         room.Join(1, profile.Callsign, Connection, profile.Ship, profile.Avatar);
@@ -123,6 +126,13 @@ public sealed class VectorWingsLocal : ILocalGame
         return null;
     }
 
+    /// <summary>The pause menu, offline only: nobody else is in the room, so it stands still.</summary>
+    private object? Pause(bool on)
+    {
+        paused = on;
+        return null;
+    }
+
     private static object Seat(Room game, bool full = true) => new { Slot = game.Seat(Connection), Frame = game.Snapshot(full) };
 
     private async Task RunAsync(CancellationToken ct)
@@ -130,23 +140,24 @@ public sealed class VectorWingsLocal : ILocalGame
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Room.Step));
         while (await timer.WaitForNextTickAsync(ct))
         {
-            object? message = null;
-            LocalProgress? updated = null;
-            lock (gate)
-            {
-                if (room is { State: "Playing" } game)
-                {
-                    game.Advance();
-                    message = Seat(game, false);
-                    if (game.Result is { } result)
-                    {
-                        updated = progress = Record(progress, result);
-                        room = null;
-                    }
-                }
-            }
+            var (message, updated) = Step();
             if (message is not null) host.Emit("Frame", message);
             if (updated is not null) await SaveAsync(updated, ct);
+        }
+    }
+
+    /// <summary>One tick of the room: the frame to send, and the profile when the match has ended with it. Nothing while no match runs or it is paused.</summary>
+    internal (object? Message, LocalProgress? Updated) Step()
+    {
+        lock (gate)
+        {
+            if (paused || room is not { State: "Playing" } game) return (null, null);
+            game.Advance();
+            var message = Seat(game, false);
+            if (game.Result is not { } result) return (message, null);
+            progress = Record(progress, result);
+            room = null;
+            return (message, progress);
         }
     }
 

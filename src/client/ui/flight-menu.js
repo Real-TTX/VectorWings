@@ -1,11 +1,10 @@
 import { Portrait, expression } from '../crew-hud.js';
-import { avatarOf, CREW } from '../hud.js';
+import { avatarOf, nameOf } from '../hud.js';
 import { SHIPS } from '../render/models.js';
 import { LEVELS } from '../level.js';
 
 const $ = id => document.getElementById(id);
 const chapters = LEVELS.missions;
-const number = index => String(index + 1).padStart(2, '0');
 const headings = {
     Battle: ['Arena', 'Kernjagd'],
     Timed: ['Arena', 'Treffer auf Zeit'],
@@ -14,7 +13,8 @@ const headings = {
     hangar: ['Flotte', 'Hangar'],
     options: ['System', 'Optionen'],
     help: ['Flugschule', 'Steuerung'],
-    pilot: ['MatGame', 'Server wählen']
+    pilot: ['MatGame', 'Server wählen'],
+    account: ['MatGame', 'Dein Konto']
 };
 
 // The profile uses the same baked, articulated portrait as the in-flight HUD.
@@ -34,8 +34,9 @@ export class FlightMenu {
         const pilot = app.pilot();
         this.crew = avatarOf(pilot);
         this.face.pose(this.crew, 4);
-        $('menu-callsign').textContent = pilot.callsign && pilot.callsign !== 'Pilot' ? pilot.callsign : CREW[this.crew].name;
+        $('menu-callsign').textContent = nameOf(pilot);
         $('menu-ship').textContent = SHIPS[app.ship].model;
+        this.fixed = app.fixed;
         this.next = app.nextChapter();
         this.complete = app.cleared.size === chapters.length;
         this.track.setAttribute('aria-label', app.cleared.size + ' von ' + chapters.length + ' Kapiteln geschafft');
@@ -52,9 +53,9 @@ export class FlightMenu {
         const mission = chapters[this.next];
         const campaign = button.dataset.go === 'campaign';
         const [detail, heading] = campaign
-            ? [this.complete ? 'Kampagne abgeschlossen' : 'Kapitel ' + number(this.next) + '  /  ' + mission.world,
+            ? [this.complete ? 'Kampagne abgeschlossen' : 'Kapitel ' + (this.next + 1) + '  /  ' + mission.world,
                 this.complete ? 'Konvoi gerettet' : mission.name]
-            : headings[button.dataset.go];
+            : headings[this.fixed && button.dataset.go === 'pilot' ? 'account' : button.dataset.go];
         $('menu-detail').textContent = detail;
         $('menu-heading').textContent = heading;
         $('menu-info').textContent = campaign && this.next > 0

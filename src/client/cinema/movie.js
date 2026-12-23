@@ -88,10 +88,9 @@ export class Movie {
 
     pause(paused) {
         this.paused = paused;
-        $('film-pause').textContent = paused ? '▶ Weiter' : 'Ⅱ Pause';
+        $('film-pause').textContent = paused ? '▶\uFE0E Weiter' : 'Ⅱ Pause';
         $('film-pause').setAttribute('aria-pressed', String(paused));
-        if (paused) void this.audio.context?.suspend();
-        else if (this.audio.context?.state === 'suspended') this.audio.unlock();
+        this.audio.pause(paused);
     }
 
     cut(shot) {

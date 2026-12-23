@@ -1,7 +1,7 @@
 #!/bin/bash
 # From the PC (Git Bash): builds the game's web files (npm run build, the MatGame SDK from ../MatGame), copies ios/ of VectorWings, the web files
 # (as Web/vectorwings) and MatGame's shell (../MatGame/ios/MatGameShell) to the Mac (MAC_HOST, default mac-mini; MAC_DIR, default
-# Development/VectorWings/ios) and runs scripts/build.sh there with the same arguments.
+# /Volumes/Data/Development/VectorWings/ios on its big disk, the internal one is small) and runs scripts/build.sh there with the same arguments.
 #   scripts/mac.sh build | test | run | screenshots | shell-test
 #   scripts/mac.sh archive | testflight   VectorWings in Release: checked, or signed and uploaded to TestFlight (MatDoMobile docs/RELEASE.md)
 #   scripts/mac.sh fetch-screenshots     copies build/screenshots of the Mac into build/screenshots here
@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 host=${MAC_HOST:-mac-mini}
-dir=${MAC_DIR:-Development/VectorWings/ios}
+dir=${MAC_DIR:-/Volumes/Data/Development/VectorWings/ios}
 shell_dir=$dir/../../MatGame/ios/MatGameShell
 
 if [ "${1:-}" = "fetch-screenshots" ]; then

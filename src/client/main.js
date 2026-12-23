@@ -1,11 +1,12 @@
 // VectorWings in the browser and in the app: game menus (controller navigation), the campaign map, MatGame connection
 // (online / offline in the app), lobby, the match and the result tally.
 import * as signalR from '@microsoft/signalr';
-import { connect, host, LocalTransport, OnlineTransport, servers } from '../VectorWings.Module/wwwroot/matgame/index.js';
+import { connect, host, isUpdateError, LocalTransport, OnlineTransport } from '../VectorWings.Module/wwwroot/matgame/index.js';
+import { atMost, forgotten, looksAgain, start, takesPilotAlong, transportFor } from './net/connection.js';
 import { Stage } from './render/stage.js';
 import { Effects } from './render/fx.js';
 import { SHIPS } from './render/models.js';
-import { Hud, CREW, AVATARS, avatarOf } from './hud.js';
+import { Hud, CREW, AVATARS, avatarOf, nameOf } from './hud.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Game } from './game/game.js';
@@ -13,8 +14,13 @@ import { MenuScene } from './menu-scene.js';
 import { Overworld } from './overworld.js';
 import { FILMS } from './cinema/script.js';
 import { Movie } from './cinema/movie.js';
+import { PilotFile } from './pilot-file.js';
 import { Nav } from './ui/nav.js';
+import { Notice } from './ui/notice.js';
 import { FlightMenu } from './ui/flight-menu.js';
+import { PilotScreen } from './ui/pilot-screen.js';
+import { accountName } from './ui/account.js';
+import { lobbyHint, LOST, nameHint, NO_CONNECTION, ONLY_ONLINE, OUTDATED, pauseText, plain, release, ROOMS, SIGNED_OUT, UNSAVED, WORKING } from './words.js';
 import { LEVELS } from './level.js';
 import { LoopbackRoom } from './net/loopback.js';
 import { VectorWingsPageLocal } from './net/local.js';
@@ -24,8 +30,14 @@ const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const GAME = 'vectorwings';
 const MODE_NAMES = { Campaign: 'KAMPAGNE', Battle: 'KERNJAGD', Timed: 'TREFFER AUF ZEIT' };
+const NETWORK = { connecting: 'Verbinde …', online: 'MATGAME ONLINE', lost: 'VERBINDUNG UNTERBROCHEN', offline: 'OFFLINE', outdated: 'UPDATE NÖTIG' };
+/** How long the pilot waits for MatGame when he leaves a game (milliseconds). */
+const PATIENCE = 3000;
+/** KONTO in the menu: a key instead of the server. */
+const KEY_ICON = 'M12 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z M12 12h10 M18 12v4 M21.5 12v3';
 const chapters = LEVELS.missions;
-const chapterNumber = i => String(i + 1).padStart(2, '0');
+/** The number on a planet and in the picture of a mission. In a sentence or a title a chapter has no zero in front. */
+const plate = i => String(i + 1).padStart(2, '0');
 const PROMPTS = {
     press: [['a', 'START']],
     pilot: [['a', 'WÄHLEN'], ['b', 'ZURÜCK']],
@@ -51,6 +63,7 @@ class App {
         this.audio = new Audio();
         this.nav = new Nav({ sound: kind => this.audio.play(kind === 'move' ? 'click' : kind === 'back' ? 'empty' : 'select', kind === 'move' ? .6 : 1) });
         this.nav.onDevice = () => this.prompts();
+        this.line = new Notice($('notice'));
         this.ship = Number(localStorage.getItem('vectorwings.ship') ?? 0) % SHIPS.length;
         const previewId = Number(params.get('mission'));
         this.mission = params.has('preview') && chapters[previewId] ? previewId : 0;
@@ -64,19 +77,26 @@ class App {
         this.backdrop = null;
         this.progress = null;
         this.cleared = new Set();
-        this.profile = JSON.parse(localStorage.getItem('vectorwings.profile') ?? 'null');
+        this.file = new PilotFile(localStorage);
         this.accountName = '';
         this.needsProfile = false;
         this.transport = null;
+        this.session = null;
+        this.connection = 'connecting';
+        this.lost = false;
+        this.rooms = [];
+        this.booting = null;
+        this.fixed = false;
         this.needsPilot = false;
         this.generation = 0;
         this.busy = false;
         this.last = performance.now();
         document.body.classList.toggle('touch', matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+        this.pilotScreen = new PilotScreen(this);
         this.bind();
         this.settings();
         this.showShip(false);
-        $('version').textContent = document.querySelector('meta[name=matgame-version]')?.content || 'dev';
+        $('version').textContent = release(document.querySelector('meta[name=matgame-version]')?.content || 'dev');
         this.go('press');
         this.stage.engine.runRenderLoop(() => this.frame());
         window.__app = this;
@@ -87,20 +107,23 @@ class App {
         const elapsed = (now - this.last) / 1000;
         const dt = Math.min(.05, elapsed);
         this.last = now;
+        this.keepAwake();
         if (!this.game && this.screen === 'press') {
             this.nav.poll(dt);
             return;
         }
-        if (this.game) this.game.tick(dt);
-        else if (this.film) {
+        const held = this.held;
+        if (this.game) {
+            if (!held) this.game.tick(dt);
+        } else if (this.film) {
             if (this.film.tick(Math.min(.15, elapsed))) this.finishFilm();
         } else {
             this.backdrop?.tick(dt);
             if (this.screen === 'main') this.flightMenu.tick(now / 1000);
         }
         if (!this.game || !$('pause').hidden || !$('result').hidden) this.nav.poll(dt);
-        this.fx.update(dt);
-        this.stage.update(dt);
+        this.fx.update(held ? 0 : dt);
+        this.stage.update(held ? 0 : dt);
         const logic = performance.now();
         this.stage.scene.render();
         if (this.screen === 'map' && this.backdrop instanceof Overworld && !this.game) this.placeBadges();
@@ -113,19 +136,43 @@ class App {
         if (now - (this.fpsAt ?? 0) > 1000) { window.__fps = this.frames; this.frames = 0; this.fpsAt = now; }
     }
 
-    notice(message = '') {
-        $('notice').textContent = message;
-        clearTimeout(this.noticeTimer);
-        if (message) this.noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 5000);
+    /** A line for five seconds, or until the next one when it `stays`. `kind`: 'info', or 'error' when something went wrong. */
+    notice(message = '', stays = false, kind = 'info') {
+        this.line.show(message, stays, kind);
     }
 
-    async task(action) {
-        if (this.busy) return;
-        this.busy = true;
+    /** The screen of the device stays on while a film or a flight runs. A menu may go dark, also the one of the pause. */
+    keepAwake() {
+        const on = this.film ? !this.film.paused : !!this.game && !this.game.finished && $('pause').hidden;
+        if (on === this.awake) return;
+        this.awake = on;
+        void host.keepAwake(on);
+    }
+
+    /** Does what the pilot asked for, and says what went wrong. */
+    async attempt(action) {
         this.notice();
         try { await action(); }
-        catch (error) { console.error(error); this.notice(error.message ?? String(error)); }
-        finally { this.busy = false; }
+        catch (error) { console.error(error); this.notice(plain(error), false, 'error'); }
+    }
+
+    /** The same, one after the other: a second tap does nothing while the first one still works. A sign-in that waits for the browser ends here. */
+    async task(action) {
+        if (this.busy) {
+            // what KONTO has begun goes on in the menu for up to half a minute, a tap there needs an answer
+            if (this.pilotScreen.working) this.notice(WORKING);
+            return;
+        }
+        if (this.pilotScreen.signIn.waiting) this.pilotScreen.cancel();
+        this.busy = true;
+        // when MatGame takes its time the pilot sees that his tap has arrived. KONTO and the list of MULTIPLAYER say so themselves
+        const over = this.line.slow(WORKING, () => (this.screen === 'pilot' && this.pilotScreen.working) || (this.screen === 'multi' && this.roomsLine === ROOMS.loading));
+        try { await this.attempt(action); }
+        finally {
+            over();
+            this.busy = false;
+            this.settleRooms();
+        }
     }
 
     // ─── Backdrops ──────────────────────────────────────────────────────────────────
@@ -145,7 +192,7 @@ class App {
             } else this.backdrop = new MenuScene(this.stage);
         }
         if (this.backdrop instanceof MenuScene) {
-            if (kind === 'hangar' || kind === 'profile') this.backdrop.showHangar(this.ship, this.slot >= 0 ? this.slot : 0);
+            if (kind === 'hangar' || kind === 'profile') this.backdrop.showHangar(this.ship, this.slot >= 0 ? this.slot : 0, kind === 'profile' ? -1 : 1);
             else this.backdrop.showFlight(this.screen === 'main' ? this.ship : null);
         }
     }
@@ -161,6 +208,8 @@ class App {
 
     // ─── Pilot file ─────────────────────────────────────────────────────────────────
 
+    get profile() { return this.file.current; }
+
     pilot() {
         return this.profile ?? { callsign: this.accountName || 'Pilot', avatar: 'mira', ship: this.ship };
     }
@@ -168,15 +217,16 @@ class App {
     showPilotChip() {
         const p = this.pilot();
         $('pilot-chip').hidden = false;
-        $('pilot-chip-name').textContent = p.callsign.toUpperCase();
+        $('pilot-chip-name').textContent = nameOf(p).toUpperCase();
         $('pilot-chip-portrait').style.backgroundImage = `url(${CREW[avatarOf(p)].image})`;
     }
 
     openProfile() {
         const p = this.pilot();
-        this.draft = { callsign: p.callsign, avatar: avatarOf(p), ship: p.ship ?? this.ship };
-        $('profile-name').value = this.draft.callsign;
-        $('profile-hint').textContent = this.accountName ? `Vorgabe aus deinem MatGame-Konto: ${this.accountName}` : 'Dein Name in Lobby, Funk und Bestenliste.';
+        this.draft = { avatar: avatarOf(p), ship: p.ship ?? this.ship };
+        // who never gave a name finds the field empty, with the one he goes by behind it
+        $('profile-name').value = p.callsign === 'Pilot' ? '' : p.callsign;
+        $('profile-hint').textContent = nameHint(this.session?.account);
         $('profile-avatars').replaceChildren(...AVATARS.map(key => {
             const b = document.createElement('button');
             b.type = 'button';
@@ -203,22 +253,45 @@ class App {
         for (const b of $('profile-avatars').children) b.setAttribute('aria-pressed', String(b.dataset.avatar === d.avatar));
         [...$('profile-ships').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === d.ship)));
         $('profile-portrait').style.backgroundImage = `url(${CREW[d.avatar].image})`;
-        $('profile-callsign').textContent = ($('profile-name').value.trim() || this.accountName || 'Pilot').toUpperCase();
+        const given = $('profile-name').value.trim();
+        $('profile-name').placeholder = nameOf({ callsign: this.accountName, avatar: d.avatar });
+        $('profile-callsign').textContent = nameOf({ callsign: given || this.accountName, avatar: d.avatar }).toUpperCase();
         $('profile-role').textContent = SHIPS[d.ship].model.toUpperCase();
-        if (this.screen === 'profile') this.backdrop?.showHangar?.(d.ship, 0);
+        if (this.screen === 'profile') this.backdrop?.showHangar?.(d.ship, 0, -1);
+    }
+
+    /** Whoever leaves the hangar or the pilot file without a decision flies the ship he had. */
+    keepShip() {
+        this.ship = this.file.ship(this.state?.pilots.find(p => p.slot === this.slot)) % SHIPS.length;
+    }
+
+    /** Whether an account or a guest flies on this device. MatGame may forget the device: then the app says why it flies as a guest (take). */
+    remember(account) {
+        if (this.fixed && account) localStorage.setItem('vectorwings.account', account.isGuest ? 'guest' : 'account');
+    }
+
+    /** The pilot file on the device belongs to the account that has signed out. */
+    forgetPilot() {
+        this.file.forget();
+        this.accountName = '';
+        localStorage.removeItem('vectorwings.account');
+    }
+
+    /** Hands the pilot file on (PilotFile.send). When MatGame did not get it the pilot hears so, unless the app sends it by itself (`quiet`). */
+    async sendFile(quiet = false) {
+        if (params.has('preview')) return null;
+        const { transport } = this, progress = await this.file.send(transport);
+        if (!quiet && !progress && this.file.unsent && transport?.mode === 'online') this.notice(UNSAVED, false, 'error');
+        return progress;
     }
 
     async saveProfile() {
-        const d = this.draft;
-        d.callsign = $('profile-name').value.trim().slice(0, 20) || this.accountName || 'Pilot';
-        this.profile = { callsign: d.callsign, avatar: d.avatar, ship: d.ship };
-        this.ship = d.ship;
-        localStorage.setItem('vectorwings.profile', JSON.stringify(this.profile));
+        const { avatar, ship } = this.draft;
+        this.file.set({ callsign: $('profile-name').value.trim().slice(0, 20) || this.accountName || 'Pilot', avatar, ship });
+        this.ship = ship;
         localStorage.setItem('vectorwings.ship', String(this.ship));
-        if (this.transport?.connected) {
-            const progress = await this.transport.request('PUT', '/profile', this.profile).catch(() => null);
-            if (progress) this.applyProgress(progress);
-        }
+        const progress = await this.sendFile();
+        if (progress) this.applyProgress(progress);
         this.needsProfile = false;
         this.showPilotChip();
         this.audio.play('ring');
@@ -229,13 +302,14 @@ class App {
         this.progress = progress;
         this.cleared = new Set(progress.cleared);
         this.mission = this.nextChapter();
-        if (progress.pilot) {
-            this.profile = { callsign: progress.pilot.callsign, avatar: progress.pilot.avatar, ship: progress.pilot.ship };
-            localStorage.setItem('vectorwings.profile', JSON.stringify(this.profile));
+        // what waits for MatGame is newer than what it knows
+        if (progress.pilot && !this.file.unsent) {
+            this.file.set(progress.pilot);
             this.ship = this.profile.ship;
         }
-        this.needsProfile = !progress.pilot && !params.has('preview');
+        this.needsProfile = !progress.pilot && !this.file.unsent && !params.has('preview');
         if (this.screen === 'main') this.flightMenu.show(this);
+        if (this.screen === 'hangar') this.showShip(false);
         if (this.backdrop instanceof Overworld) {
             this.backdrop.stale = true;
             if (this.screen === 'map') this.go('map');
@@ -279,7 +353,7 @@ class App {
         $('film-list').replaceChildren(...FILMS.map((film, index) => {
             const item = document.createElement('button');
             const available = !index || open || this.cleared.has(index - 1);
-            const label = index ? index === chapters.length ? 'Epilog' : 'Nach Kapitel ' + chapterNumber(index - 1) : 'Prolog';
+            const label = index ? index === chapters.length ? 'Epilog' : 'Nach Kapitel ' + index : 'Prolog';
             item.dataset.nav = '';
             item.disabled = !available;
             if (available) {
@@ -302,12 +376,16 @@ class App {
         if (this.film) this.finishFilm(true);
         document.body.classList.add('menu');
         if (screen === 'films') this.library();
+        if (screen === 'pilot') this.pilotScreen.show();
+        else this.pilotScreen.cancel();
+        if (this.screen !== screen && ['hangar', 'profile'].includes(this.screen)) this.keepShip();
         this.screen = screen;
         document.body.dataset.screen = screen;
         for (const section of document.querySelectorAll('.screen')) section.hidden = section.id !== 'screen-' + screen;
+        this.sayLost();
         if (screen === 'profile') this.openProfile();
         if (screen !== 'press') this.useBackdrop(screen === 'map' ? 'map' : screen === 'hangar' ? 'hangar' : screen === 'profile' ? 'profile' : 'menu');
-        if (screen === 'profile') this.backdrop?.showHangar?.(this.draft.ship, 0);
+        if (screen === 'profile') this.backdrop?.showHangar?.(this.draft.ship, 0, -1);
         const section = $('screen-' + screen);
         const handlers = { back: () => this.back(screen) };
         if (screen === 'press') handlers.back = null;
@@ -347,15 +425,21 @@ class App {
                 return false;
             };
         }
-        if (screen === 'multi') handlers.secondary = () => this.task(() => this.refresh());
+        if (screen === 'multi') handlers.secondary = () => this.loadRooms();
         this.nav.screen(section, handlers);
         this.prompts();
+        if (screen === 'main') this.look();
+    }
+
+    /** Behind the title: who flies, then the pilot file of somebody new, then the menu. */
+    home() {
+        this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main');
     }
 
     back(screen) {
         switch (screen) {
             case 'films': this.go('map'); break;
-            case 'pilot': this.go(this.fixed ? 'main' : 'press'); break;
+            case 'pilot': if (!this.pilotScreen.cancel()) this.go(!this.fixed ? 'press' : this.needsProfile ? 'profile' : 'main'); break;
             case 'profile': this.go(this.needsProfile ? 'press' : 'main'); break;
             case 'main': this.go('press'); break;
             case 'hangar': this.go(this.state?.state === 'Lobby' ? 'lobby' : this.hangarReturn); break;
@@ -369,7 +453,7 @@ class App {
         document.body.classList.toggle('touch-nav', this.nav.lastDevice === 'touch');
         const pad = this.nav.lastDevice === 'gamepad';
         const glyph = key => {
-            if (key === 'lr') return '<kbd>◀</kbd><kbd>▶</kbd>';
+            if (key === 'lr') return '<kbd>◀\uFE0E</kbd><kbd>▶\uFE0E</kbd>';
             if (key === 'ud') return '<kbd>▲</kbd><kbd>▼</kbd>';
             if (pad) return `<kbd class="pad ${key}">${key.toUpperCase()}</kbd>`;
             return `<kbd>${{ a: 'ENTER', b: 'ESC', y: 'T', x: 'X' }[key]}</kbd>`;
@@ -396,11 +480,17 @@ class App {
                 } else this.go('map');
             }
             else if (go === 'Battle' || go === 'Timed') void this.task(() => this.create(go));
-            else if (go === 'multi') { this.go('multi'); void this.task(() => this.refresh()); }
+            else if (go === 'multi') {
+                if (this.transport?.mode === 'offline') this.notice(this.whyAlone);
+                else { this.go('multi'); void this.loadRooms(); }
+            }
             else if (go === 'hangar') { if (this.screen !== 'hangar') this.hangarReturn = this.screen; this.go('hangar'); }
             else this.go(go);
         });
-        $('press').onclick = () => { this.audio.unlock(); this.audio.play('go'); this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main'); };
+        $('press').onclick = () => { this.audio.unlock(); this.audio.play('go'); this.home(); };
+        // the page shows the title long before the game listens
+        $('press').textContent = 'START DRÜCKEN';
+        $('press').disabled = false;
         document.querySelector('.pilot-file').onclick = () => this.go('profile');
         $('profile-save').onclick = () => this.task(() => this.saveProfile());
         $('profile-name').oninput = () => this.renderDraft();
@@ -410,9 +500,8 @@ class App {
             localStorage.setItem('vectorwings.ship', String(this.ship));
             this.audio.play('select');
             if (this.profile) {
-                this.profile.ship = this.ship;
-                localStorage.setItem('vectorwings.profile', JSON.stringify(this.profile));
-                if (this.transport?.connected) void this.transport.request('PUT', '/profile', this.profile).catch(() => null);
+                this.file.set({ ...this.profile, ship: this.ship });
+                void this.sendFile();
             }
             if (this.backdrop instanceof Overworld) this.backdrop.stale = true;
             if (this.state?.state === 'Lobby') this.showSeat(await this.transport.invoke('Ship', this.ship));
@@ -455,26 +544,32 @@ class App {
         $('pause-camera').onclick = () => { this.game?.toggleCamera(); this.pause(false); };
         $('touch-pause').onclick = () => this.pause(true);
         $('result-close').onclick = () => this.task(() => this.leave());
-        $('rooms-refresh').onclick = () => this.task(() => this.refresh());
+        $('rooms-refresh').onclick = () => this.loadRooms();
         $('join').onsubmit = event => { event.preventDefault(); void this.task(() => this.join($('room-code').value)); };
-        $('sound').onclick = () => { this.audio.unlock(); this.audio.muted = !this.audio.muted; this.audio.updateVolume(); this.syncSound(); };
         $('portal').hidden = host.isApp;
         $('portal').onclick = () => { location.href = '/'; };
-        $('login').onclick = () => { location.href = '/Account/Login?returnUrl=%2Fvectorwings%2F'; };
+        for (const button of document.querySelectorAll('[data-page]')) button.onclick = () => void host.openBrowser('https://matthix.de/' + button.dataset.page);
         $('menu-server').hidden = !host.isApp;
-        this.syncSound();
+        const unlock = () => { if (!this.film?.paused) this.audio.unlock(); };
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) this.film?.pause(true);
+            if (document.hidden) {
+                this.film?.pause(true);
+                // iOS stops the whole page in the background: whoever comes back finds the pause menu
+                if (host.kind === 'mobile') this.pause(true);
+                return;
+            }
+            // only a touch may start the sound, but it may go on by itself
+            if (this.audio.context) unlock();
+            this.look();
         });
-        document.addEventListener('pointerdown', () => { if (!this.film?.paused) this.audio.unlock(); }, { once: true });
-        addEventListener('keydown', () => { if (!this.film?.paused) this.audio.unlock(); }, { once: true });
-    }
-
-    syncSound() {
-        $('sound').textContent = this.audio.muted ? 'TON AUS' : 'TON AN';
+        addEventListener('online', () => this.look());
+        document.addEventListener('pointerdown', unlock);
+        addEventListener('keydown', unlock);
     }
 
     settings() {
+        $('set-sound').checked = !this.audio.muted;
+        $('set-sound').onchange = e => { this.audio.unlock(); this.audio.muted = !e.target.checked; this.audio.updateVolume(); };
         $('set-volume').value = String(Math.round(this.audio.volume * 100));
         $('set-music').value = String(Math.round(this.audio.musicVolume * 100));
         $('set-invert').checked = this.input.invertY;
@@ -484,6 +579,9 @@ class App {
         $('set-music').oninput = e => { this.audio.unlock(); this.audio.musicVolume = e.target.value / 100; this.audio.updateVolume(); };
         $('set-invert').onchange = e => this.input.setInvert(e.target.checked);
         $('set-cockpit').onchange = e => localStorage.setItem('vectorwings.camera', e.target.checked ? 'cockpit' : 'chase');
+        const mouse = matchMedia('(any-pointer: fine)'), offerMouse = () => { $('mouse-option').hidden = !mouse.matches; };
+        mouse.addEventListener('change', offerMouse);
+        offerMouse();
         $('set-mouse').checked = this.input.mouse.enabled;
         $('set-mouse').onchange = e => { this.input.mouse.enabled = e.target.checked; localStorage.setItem('vectorwings.mouse', e.target.checked ? '1' : '0'); };
         $('set-quality').onchange = e => localStorage.setItem('vectorwings.quality', e.target.value);
@@ -509,7 +607,7 @@ class App {
         $('map-badges').replaceChildren(...chapters.map((m, i) => {
             const badge = document.createElement('button');
             badge.innerHTML = `<i class="orbit-frame" aria-hidden="true"></i>
-                <span class="world-name"><b>${medals.has(i) ? '★' : this.cleared.has(i) ? '✓' : chapterNumber(i)}</b> ${m.world}</span>`;
+                <span class="world-name"><b>${medals.has(i) ? '★' : this.cleared.has(i) ? '✓' : plate(i)}</b> ${m.world}</span>`;
             badge.title = m.name + (open.has(i) ? '' : ' · Gesperrt');
             badge.setAttribute('aria-label', m.world + ' · ' + badge.title);
             badge.className = !open.has(i) ? 'locked' : medals.has(i) ? 'medal' : this.cleared.has(i) ? 'done' : '';
@@ -565,140 +663,249 @@ class App {
         }
         $('previous').disabled = index === 0;
         $('next').disabled = index === chapters.length - 1;
-        $('mission-index').textContent = chapterNumber(index);
+        $('mission-index').textContent = plate(index);
         $('mission-photo').src = `img/mission-${m.key}.jpg`;
         $('mission-name').textContent = m.name.toUpperCase();
         $('mission-sub').textContent = m.subtitle;
-        $('mission-brief').textContent = open ? m.brief : `Schließe zuerst Kapitel ${chapterNumber(next)} „${chapters[next].name}“ ab. Folge der Spur bis ${m.world}, um diesen Einsatz freizuschalten.`;
+        $('mission-brief').textContent = open ? m.brief : `Schließe zuerst Kapitel ${next + 1} „${chapters[next].name}“ ab. Folge der Spur bis ${m.world}, um diesen Einsatz freizuschalten.`;
         $('mission-boss').textContent = open ? m.boss.toUpperCase() : '???';
-        $('map-world').textContent = `Kampagne  /  Kapitel ${chapterNumber(index)} von ${chapters.length}`;
+        $('map-world').textContent = `Kampagne  /  Kapitel ${index + 1} von ${chapters.length}`;
         $('chapter-state').textContent = m.world.toUpperCase();
         $('mission-state').textContent = !open ? 'Gesperrt' : this.cleared.has(index) ? 'Geschafft' : '';
         $('mission-best').textContent = this.progress?.best?.[index]?.toLocaleString('de-DE') || '–';
         $('mission-medal').textContent = (this.progress?.medals ?? []).includes(index) ? 'ERFLOGEN' : `AB ${m.medal} TREFFERN`;
-        $('create').textContent = !open ? 'ZU KAPITEL ' + chapterNumber(next) : this.transport && this.transport.mode !== 'offline' ? 'LOBBY ÖFFNEN' : 'STARTEN';
+        $('create').textContent = !open ? 'ZU KAPITEL ' + (next + 1) : this.transport && this.transport.mode !== 'offline' ? 'LOBBY ÖFFNEN' : 'STARTEN';
         $('bots-label').hidden = !open || this.transport?.mode === 'offline';
         this.prompts();
     }
 
+    /** Alone with the crew: the room is on this device. */
+    get alone() { return !!this.room || this.transport?.mode === 'offline'; }
+
+    /** The flight stands still behind the pause menu. Online it never does: the room goes on for everybody. */
+    get held() { return !!this.game && this.alone && !$('pause').hidden; }
+
     pause(on) {
-        if (!this.game) return;
+        if (!this.game || on === !$('pause').hidden || (on && this.game.finished)) return;
+        $('pause-hint').textContent = pauseText(this.alone);
         $('pause').hidden = !on;
         this.input.enabled = !on;
         this.input.reset();
         this.nav.enabled = on;
         if (on) this.nav.screen($('pause'), { back: () => this.pause(false) });
+        if (!this.alone) return;
+        if (this.room) this.room.pause(on);
+        else this.transport.send('Pause', on);
+        if (on) this.audio.engine(null);
+        // the game counts from the last frame of the room, which may be long ago
+        else this.game.serverAt = performance.now();
     }
 
     // ─── Connection ─────────────────────────────────────────────────────────────────
 
-    async boot() {
-        const attempt = ++this.generation;
-        const former = this.transport;
-        this.transport = null;
-        if (former?.mode === 'online') await former.stop();
-        // the iOS app plays against one master (app.info fixedServer): no server choice, a guest at once, the account can be linked later
-        const fixed = host.isApp && (await host.info()).fixedServer === true;
-        if (fixed && !(await servers.current())) await servers.select((await host.info()).defaultServer);
-        const context = await connect({ game: GAME });
-        if (attempt !== this.generation) return;
-        if (fixed && context.entry && !context.problem && !context.session.signedIn) {
-            const callsign = this.profile?.callsign?.trim() ?? '';
-            try { await context.session.guest(callsign.length >= 2 ? callsign : 'Pilot'); } catch { /* guests switched off: the pilot screen asks */ }
-        }
-        this.fixed = fixed;
-        document.body.classList.toggle('fixed-server', fixed);
-        $('version').textContent = context.info.version;
-        $('menu-server').querySelector('b').textContent = fixed ? 'KONTO' : 'SERVER';
-        $('menu-server').dataset.info = fixed ? 'Dein MatGame-Konto: als Gast fliegen oder dein Konto verknüpfen.' : 'MatGame-Server wählen oder offline spielen.';
-        $('server-form').hidden = !host.isApp || fixed;
-        document.querySelector('#screen-pilot .title').textContent = fixed ? 'MATGAME-KONTO' : 'PILOT MELDEN';
-        $('account').hidden = !fixed;
-        $('account-link').hidden = !fixed || !context.entry || !!context.problem;
-        $('reconnect').hidden = !fixed || (!!context.entry && !context.problem);
-        $('account-link').onclick = () => this.task(async () => {
-            await context.session.deviceLogin({ onCode: details => this.notice('Gerätecode · ' + (details.code ?? details.userCode ?? details)) });
-            await this.boot();
-            this.go(this.needsProfile ? 'profile' : 'main');
+    /**
+     * 'connecting', 'online', 'lost' (it broke, the game tries again), 'offline' or 'outdated' (offline, because MatGame wants a newer version of the app):
+     * the line at the edge and the pilot screen say so. A phone has no line at the edge in its menu, and a flight none at all: that the connection is gone and
+     * that only an update helps comes as a notice too, everywhere but on KONTO.
+     */
+    setConnection(state) {
+        const known = this.connection === state;
+        this.connection = state;
+        $('network').textContent = NETWORK[state];
+        $('network').dataset.connection = state;
+        this.pilotScreen.show();
+        clearTimeout(this.lostTimer);
+        // most gaps are over before anybody notices them
+        if (state === 'lost') this.lostTimer = setTimeout(() => { this.lost = true; this.sayLost(); }, 1000);
+        else { this.lost = false; this.sayLost(); }
+        if (state === 'outdated' && !known && !(this.fixed && this.screen === 'pilot')) this.notice(OUTDATED, false, 'error');
+        // the offline game goes on, but the reason may have changed (reach)
+        if (this.transport?.mode === 'offline') this.showMulti();
+    }
+
+    /** Why there is no MULTIPLAYER in the offline game. */
+    get whyAlone() { return this.connection === 'outdated' ? OUTDATED : ONLY_ONLINE; }
+
+    /** The offline game has no MULTIPLAYER. The button only looks switched off: whoever taps it reads why. */
+    showMulti() {
+        const multi = $('menu-multi'), offline = this.transport?.mode === 'offline';
+        multi.setAttribute('aria-disabled', String(offline));
+        multi.dataset.info = offline ? this.whyAlone : 'Offene Staffeln beitreten oder einen Raumcode eingeben.';
+        if (multi.classList.contains('focus')) this.flightMenu.focus(multi);
+    }
+
+    sayLost() {
+        this.line.last(this.lost && !(this.fixed && this.screen === 'pilot') ? LOST : '');
+    }
+
+    /** What the shell says about itself. The iOS app plays against one master (app.info fixedServer): KONTO instead of a choice of servers. */
+    introduce(info) {
+        this.fixed = host.isApp && info.fixedServer === true;
+        document.body.classList.toggle('ios', info.platform === 'ios');
+        $('version').textContent = release(info.version);
+        $('app-version').textContent = 'Version ' + release(info.version);
+        if (host.isApp) $('quality-hint').textContent = 'Die Grafikstufe gilt ab dem nächsten Start.';
+        $('menu-server').querySelector('b').textContent = this.fixed ? 'KONTO' : 'SERVER';
+        $('menu-server').dataset.info = this.fixed ? 'Dein MatGame-Konto für Fortschritt und Medaillen auf allen Geräten.' : 'MatGame-Server wählen oder offline spielen.';
+        if (this.fixed) $('menu-server').querySelector('path').setAttribute('d', KEY_ICON);
+        document.querySelector('#screen-pilot .title').textContent = this.fixed ? 'MATGAME-KONTO' : 'PILOT MELDEN';
+        this.pilotScreen.show();
+    }
+
+    /**
+     * Connects to MatGame. The app with one server signs in as a guest by itself, and an app without a connection gets the offline game.
+     * `quiet`: the offline game goes on, and stays when no connection comes up or the pilot has taken off meanwhile.
+     */
+    boot(quiet = false) {
+        const running = this.booting = this.reach(quiet).finally(() => {
+            if (this.booting !== running) return;
+            this.booting = null;
+            this.settleRooms();
         });
-        $('reconnect').onclick = () => this.task(async () => { await this.boot(); this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main'); });
+        return running;
+    }
+
+    async reach(quiet) {
+        const attempt = ++this.generation;
+        if (!quiet) {
+            const former = this.transport;
+            this.transport = this.session = null;
+            this.file.flies(null);
+            this.needsPilot = false;
+            this.setConnection('connecting');
+            if (former?.mode === 'online') void former.stop();
+        }
+        let link;
+        try { link = await this.dial(attempt, quiet); }
+        catch (error) {
+            // the browser has no offline game: the line at the edge may not go on promising a connection
+            if (!quiet && attempt === this.generation) this.setConnection('offline');
+            throw error;
+        }
+        if (!link || attempt !== this.generation || (quiet && !this.mayLook(false))) void link?.transport?.stop();
+        else if (link.transport || !quiet) await this.take(link, quiet);
+        else if (link.outdated) this.setConnection('outdated');
+    }
+
+    /** What transportFor() finds, null when another attempt has begun meanwhile. */
+    async dial(attempt, quiet) {
+        const info = await host.info();
+        this.introduce(info);
+        const context = await connect({ game: GAME });
+        if (attempt !== this.generation) return null;
         if (host.isApp) $('server-form').elements.server.value = context.server ?? '';
-        $('server-form').onsubmit = event => {
-            event.preventDefault();
-            void this.task(async () => { await servers.select(event.target.elements.server.value); await this.boot(); this.go(this.needsPilot ? 'pilot' : this.needsProfile ? 'profile' : 'main'); });
-        };
-        $('offline').onclick = () => this.task(async () => { await servers.select(null); await this.boot(); this.go(this.needsProfile ? 'profile' : 'main'); });
-        if (host.isApp && (!context.entry || context.problem)) {
-            $('network').textContent = 'OFFLINE';
-            $('guest').hidden = true;
-            if (fixed) $('pilot-hint').textContent = 'Keine Verbindung zu MatGame. Du fliegst offline mit der Crew, bis die Verbindung wieder steht.';
-            this.needsPilot = false;
-            await this.startTransport(new LocalTransport({ game: GAME, page: () => new VectorWingsPageLocal() }));
-            return;
-        }
-        if (context.problem) throw context.problem;
-        const session = context.session;
-        $('network').textContent = 'MATGAME ONLINE';
-        if (session.signedIn) {
-            this.needsPilot = false;
-            $('guest').hidden = true;
-            this.accountName = session.account.name ?? session.account.displayName ?? '';
-            if (fixed) $('pilot-hint').textContent = session.account.isGuest
-                ? 'Du fliegst als Gast. Verknüpfe dein MatGame-Konto, dann bleiben Fortschritt und Medaillen auf allen Geräten.'
-                : `Angemeldet als ${this.accountName}. Fortschritt und Medaillen liegen in deinem MatGame-Konto.`;
-            await this.startTransport(new OnlineTransport({ signalR, session, base: context.entry.path }));
-            return;
-        }
-        this.needsPilot = true;
-        $('guest').hidden = false;
-        $('link').hidden = !host.isApp;
-        $('login').hidden = host.isApp;
-        $('pilot-hint').textContent = 'Als Gast fliegst du sofort los. Mit einem MatGame-Konto bleiben Fortschritt und Medaillen auf allen Geräten.';
-        $('guest').onsubmit = event => {
-            event.preventDefault();
-            void this.task(async () => { await session.guest(event.target.elements.name.value); await this.boot(); this.go(this.needsProfile ? 'profile' : 'main'); });
-        };
-        $('link').onclick = () => this.task(async () => {
-            await session.deviceLogin({ onCode: details => this.notice('Gerätecode · ' + (details.code ?? details.userCode ?? details)) });
-            await this.boot();
-            this.go(this.needsProfile ? 'profile' : 'main');
+        return transportFor(context, {
+            app: host.isApp,
+            guest: this.fixed ? accountName(this.profile?.callsign) : null,
+            online: (session, path) => new OnlineTransport({ signalR, session, base: path }),
+            offline: quiet ? null : () => new LocalTransport({ game: GAME, page: () => new VectorWingsPageLocal() }),
         });
     }
 
-    async startTransport(next) {
-        this.transport = next;
+    /** Flies over the new connection from now on. */
+    async take({ session, transport, outdated }, quiet) {
+        this.session = session;
+        this.transport = transport;
+        this.needsPilot = !transport;
+        if (session) this.accountName = session.account?.name ?? '';
+        this.file.flies(session?.account);
+        const signedOut = forgotten({ fixed: this.fixed, last: localStorage.getItem('vectorwings.account'), account: session?.account });
+        this.remember(session?.account);
+        this.setConnection(session ? 'online' : outdated ? 'outdated' : 'offline');
+        if (!transport) return;
         this.progress = null;
         this.cleared.clear();
+        transport.on('Frame', seat => { if (transport === this.transport && this.state?.code === seat.frame.code) this.showSeat(seat); });
+        transport.onClose(() => { if (transport === this.transport) void this.reconnect(transport).catch(error => this.notice(plain(error), false, 'error')); });
+        const offline = transport.mode === 'offline';
+        this.showMulti();
+        $('bots-label').hidden = offline;
+        if (offline && this.screen === 'multi') {
+            this.go('main');
+            if (!outdated) this.notice('Keine Verbindung zu MatGame. Du fliegst offline mit der Crew.', false, 'error');
+        }
+        await this.refresh().catch(error => this.notice(plain(error), false, 'error'));
+        if (takesPilotAlong({ progress: this.progress, profile: this.profile, offline, quiet, fixed: this.fixed, account: session?.account })) await this.handOverPilot();
+        if (signedOut) this.notice(SIGNED_OUT, false, 'error');
+        else if (quiet) this.notice('Wieder mit MatGame verbunden.');
+    }
+
+    /** This side of the game knows no pilot yet: it gets the file of this device, nobody is asked for it twice. */
+    async handOverPilot() {
+        const { transport, profile } = this;
+        const progress = await this.sendFile(true);
+        // meanwhile the pilot saved another file, took off or flies over a new connection
+        if (transport !== this.transport || profile !== this.profile || this.state) return;
+        if (progress) this.applyProgress(progress);
+        this.needsProfile = false;
+    }
+
+    mayLook(connecting = !!this.booting) {
+        return looksAgain({ fixed: this.fixed, connecting, playing: this.busy || !!this.state || !!this.game || !!this.film, screen: this.screen, transport: this.transport });
+    }
+
+    /** The app flies offline and MatGame may be back: the network returned, the pilot did, or stands in the menu again. */
+    look() {
+        if (this.mayLook()) void this.boot(true).catch(() => {});
+    }
+
+    /** Another pilot, or another server. A flight that has begun meanwhile ends first (leave). */
+    async change() {
+        // what waits for MatGame belongs to the pilot before
+        this.file.wait(false);
+        this.changed = !!this.state;
+        if (this.changed) return;
         this.introShown = false;
-        next.on('Frame', seat => { if (next === this.transport && this.state?.code === seat.frame.code) this.showSeat(seat); });
-        next.onClose(() => { if (next === this.transport) void this.reconnect(next).catch(error => this.notice(error.message)); });
-        await next.start();
-        if (next !== this.transport) return;
-        $('menu-multi').disabled = next.mode === 'offline';
-        $('bots-label').hidden = next.mode === 'offline';
-        await this.refresh().catch(error => this.notice(error.message));
+        await this.boot();
     }
 
     async reconnect(next) {
         const code = this.state?.code;
-        $('network').textContent = 'VERBINDUNG UNTERBROCHEN';
+        this.setConnection('lost');
         for (const delay of [500, 1500, 3000, 5000]) {
             await new Promise(resolve => setTimeout(resolve, delay));
             if (next !== this.transport) return;
-            try { await next.start(); } catch { continue; }
-            $('network').textContent = 'MATGAME ONLINE';
-            if (code && this.state?.code === code) {
-                try { await this.join(code); } catch { await this.leave(); this.notice('Die Partie ist bereits beendet.'); }
+            try { await start(next, host.isApp); }
+            catch (error) {
+                if (isUpdateError(error)) break;
+                continue;
+            }
+            if (next !== this.transport) { void next.stop(); return; }
+            this.setConnection('online');
+            const stays = () => this.state?.code === code;
+            if (code && stays()) {
+                try { await this.join(code, stays); }
+                catch { if (stays()) { await this.leave(); this.notice('Die Partie ist bereits beendet.', false, 'error'); } }
             } else await this.refresh();
             return;
         }
-        if (this.state) await this.leave().catch(() => {});
-        this.notice('Keine Verbindung. Lade die Seite neu, um MatGame erneut zu verbinden.');
+        // a finished match keeps its film and its result, everything else ends here
+        if (this.state && this.state.state !== 'Finished') await this.leave().catch(() => {});
+        if (!host.isApp) {
+            this.setConnection('offline');
+            this.notice('Keine Verbindung. Lade die Seite neu, um MatGame erneut zu verbinden.', false, 'error');
+            return;
+        }
+        await this.boot();
+        if (this.connection === 'offline') this.notice('Verbindung verloren. Du fliegst offline mit der Crew weiter.', false, 'error');
+    }
+
+    /** The transport for a flight, null when the pilot has to sign in first. Right after the start MatGame or the offline game is there in a moment. */
+    async ready() {
+        if (!this.transport && this.booting) {
+            this.notice(NETWORK.connecting, true);
+            while (!this.transport && this.booting) await this.booting.catch(() => {});
+            // what the connection had to say meanwhile stays
+            this.line.done(NETWORK.connecting);
+        }
+        if (!this.transport && !this.needsPilot) throw new Error(host.isApp ? NO_CONNECTION : 'Keine Verbindung zu MatGame. Lade die Seite neu.');
+        return this.transport;
     }
 
     async refresh(completed = null) {
         const transport = this.transport;
         if (!transport?.connected || this.state) return;
+        if (this.file.unsent) await this.sendFile(true);
         const getProgress = () => transport.request('GET', '/progress').catch(() => null);
         const [rooms, initial] = await Promise.all([transport.invoke('List'), getProgress()]);
         let progress = initial;
@@ -710,7 +917,35 @@ class App {
         }
         if (transport !== this.transport || this.state) return;
         if (progress) this.applyProgress(progress);
-        $('rooms').replaceChildren(...rooms.map(room => {
+        this.showRooms(rooms);
+    }
+
+    /** MULTIPLAYER and its buttons: looks up the open games again. */
+    loadRooms() {
+        this.showRooms(this.rooms, ROOMS.loading);
+        this.roomsAsked = false;
+        return this.task(async () => {
+            // right after the start they come with the connection (take)
+            if (this.booting) return;
+            this.roomsAsked = true;
+            if (!await this.ready()) { this.go('pilot'); return; }
+            // the list itself says that it did not come (settleRooms)
+            await this.refresh().catch(error => console.error(error));
+        });
+    }
+
+    /** Nothing is on its way any more, but the list still says so: something else was under way and nobody has asked for it yet, or it did not come. */
+    settleRooms() {
+        if (this.roomsLine !== ROOMS.loading || this.busy || this.booting) return;
+        if (!this.roomsAsked && this.transport && this.screen === 'multi') void this.loadRooms();
+        else this.showRooms([], ROOMS.failed);
+    }
+
+    /** The list of MULTIPLAYER: the open games, and under them a line while they load, when that failed and when there is none. */
+    showRooms(rooms, line = rooms.length ? '' : ROOMS.none) {
+        this.rooms = rooms;
+        this.roomsLine = line;
+        const list = rooms.map(room => {
             const button = document.createElement('button');
             button.className = 'slab room';
             button.dataset.nav = '';
@@ -719,10 +954,16 @@ class App {
             button.querySelector('small').textContent = (room.mode === 'Campaign' ? room.mission + ' · ' : '') + room.humans + '/4 Piloten';
             button.onclick = () => this.task(() => this.join(room.code));
             return button;
-        }));
-        if (!rooms.length) $('rooms').innerHTML = '<p class="empty">Gerade fliegt niemand. Eröffne selbst eine Staffel!</p>';
-        if (this.screen === 'multi') this.nav.screen($('screen-multi'), { back: () => this.back('multi'), secondary: () => this.task(() => this.refresh()) },
-            this.nav.current?.isConnected ? this.nav.current : null);
+        });
+        if (line) list.push(Object.assign(document.createElement('p'), { className: 'empty', textContent: line }));
+        if (line === ROOMS.failed) {
+            const again = Object.assign(document.createElement('button'), { className: 'slab', textContent: 'ERNEUT VERSUCHEN' });
+            again.dataset.nav = '';
+            again.onclick = () => this.loadRooms();
+            list.push(again);
+        }
+        $('rooms').replaceChildren(...list);
+        if (this.screen === 'multi') this.nav.screen($('screen-multi'), this.nav.handlers, this.nav.current?.isConnected ? this.nav.current : null);
     }
 
     async create(mode) {
@@ -736,23 +977,33 @@ class App {
             this.preview(mode, this.mission, mode !== 'Campaign' || $('bots').checked);
             return;
         }
-        if (!this.transport) throw new Error('Noch keine Verbindung zu MatGame.');
-        const p = this.pilot();
-        const seat = await this.transport.invoke('Create', mode, this.mission, $('bots').checked || this.transport.mode === 'offline' || mode !== 'Campaign', this.ship, avatarOf(p), p.callsign);
+        const { mission, screen } = this;
+        const transport = await this.ready();
+        // meanwhile the pilot went on, or the progress that came with the connection moved the chart to another chapter
+        if (this.screen !== screen || (mode === 'Campaign' && this.mission !== mission)) return;
+        if (!transport) { this.go('pilot'); return; }
+        const p = this.pilot(), crew = $('bots').checked || transport.mode === 'offline' || mode !== 'Campaign';
+        const seat = await transport.invoke('Create', mode, this.mission, crew, this.ship, avatarOf(p), p.callsign);
+        this.opened = { code: seat.frame.code, crew };
         this.showSeat(seat);
-        if (this.transport.mode === 'offline') this.showSeat(await this.transport.invoke('Start'));
+        if (transport.mode === 'offline') this.showSeat(await transport.invoke('Start'));
     }
 
-    async join(code) {
+    /** `stays`: whether the pilot still wants the seat when MatGame answers. After a gap that can take a while, and he may have left the match meanwhile. */
+    async join(code, stays = () => true) {
         this.audio.unlock();
+        const transport = await this.ready();
+        if (!transport) { this.go('pilot'); return; }
         const p = this.pilot();
-        this.showSeat(await this.transport.invoke('Join', code.trim().toUpperCase(), this.ship, avatarOf(p), p.callsign));
+        const seat = await transport.invoke('Join', code.trim().toUpperCase(), this.ship, avatarOf(p), p.callsign);
+        if (stays()) this.showSeat(seat);
     }
 
     async leave() {
         const campaign = this.state?.mode === 'Campaign';
         const completed = campaign && this.state.success ? this.state.mission : null;
-        try { if (!this.room) await this.transport?.invoke('Leave'); } catch { /* the room may already be gone */ }
+        // the room may already be gone, and a network that has gone quiet holds nobody back
+        if (!this.room) await atMost(PATIENCE, () => this.transport?.invoke('Leave'));
         this.room?.dispose();
         this.room = null;
         this.endGame();
@@ -760,10 +1011,14 @@ class App {
         this.slot = -1;
         $('result').hidden = true;
         $('pause').hidden = true;
+        // the lobby of this game still lies behind the flight: nothing until go() opens the right screen
+        for (const section of document.querySelectorAll('.screen')) section.hidden = true;
         document.body.classList.add('menu');
         this.nav.enabled = true;
-        if (!params.has('preview')) await this.refresh(completed).catch(() => {});
+        if (!params.has('preview')) await atMost(PATIENCE, () => this.refresh(completed));
         this.go(campaign ? 'map' : 'main');
+        // somebody else signed in while this flight went on
+        if (this.changed) void this.attempt(() => this.change());
     }
 
     // ─── Seats and frames ───────────────────────────────────────────────────────────
@@ -785,21 +1040,28 @@ class App {
 
     lobby(frame) {
         const mission = LEVELS.missions[frame.mission];
-        $('lobby-title').textContent = frame.mode === 'Campaign' ? 'KAPITEL ' + chapterNumber(frame.mission) + ' · ' + mission.name.toUpperCase() : MODE_NAMES[frame.mode];
+        $('lobby-title').textContent = frame.mode === 'Campaign' ? 'KAPITEL ' + (frame.mission + 1) + ' · ' + mission.name.toUpperCase() : MODE_NAMES[frame.mode];
         $('lobby-code').textContent = frame.code;
         $('lobby-briefing').textContent = frame.mode === 'Campaign' ? mission.brief
             : frame.mode === 'Battle' ? 'Jedes Schiff trägt drei Schildkerne. Treffer und Bomben zerstören einen, ein Boost-Rammstoß von hinten klaut ihn. Wer zuletzt fliegt, gewinnt.'
-                : 'Drei Minuten Allrange-Kampf. Jeder Abschuss zählt, nach dem Absturz geht es gleich weiter.';
+                : 'Drei Minuten Luftkampf in der Arena. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter.';
+        // only who opened a mission knows whether the crew comes along, in the arena it always does
+        const crew = frame.mode !== 'Campaign' || (this.opened?.code === frame.code ? this.opened.crew : null);
         $('launch').hidden = frame.leader !== this.slot;
-        $('lobby-hint').textContent = frame.leader === this.slot ? 'Teile den Raumcode mit deiner Staffel. Freie Plätze fliegt die Crew.' : 'Warte auf den Staffelführer …';
+        $('lobby-hint').textContent = lobbyHint(frame.leader === this.slot, crew);
         const cards = [];
         for (let slot = 0; slot < 4; slot++) {
             const p = frame.pilots.find(q => q.slot === slot);
             const li = document.createElement('li');
             li.style.animationDelay = slot * 60 + 'ms';
-            if (!p) { li.className = 'empty'; li.textContent = 'FREI · ' + CREW[avatarOf(null, slot)].name.toUpperCase(); cards.push(li); continue; }
+            if (!p) {
+                li.className = 'empty';
+                li.textContent = 'FREI' + (crew ? ' · ' + CREW[avatarOf(null, slot)].name.toUpperCase() : '');
+                cards.push(li);
+                continue;
+            }
             li.innerHTML = `<i class="portrait" style="background-image:url(${CREW[avatarOf(p, slot)].image})"></i><b></b><small></small><span class="tag"></span>`;
-            li.querySelector('b').textContent = p.name;
+            li.querySelector('b').textContent = nameOf(p, slot);
             li.querySelector('small').textContent = (SHIPS[p.ship]?.model ?? '').toUpperCase();
             const tag = li.querySelector('.tag');
             tag.textContent = p.slot === frame.leader ? 'FÜHRUNG' : p.slot === this.slot ? 'DU' : 'PILOT';
@@ -813,6 +1075,8 @@ class App {
     }
 
     startGame(frame, slot) {
+        // the leader starts while this pilot still looks at the ships
+        if (this.screen === 'hangar') this.keepShip();
         this.finishFilm(true);
         this.backdrop?.dispose();
         this.backdrop = null;
@@ -851,9 +1115,9 @@ class App {
             this.cleared.add(def.id);
             this.mission = this.nextChapter();
         }
-        $('result-kicker').textContent = campaign ? 'KAPITEL ' + chapterNumber(def.id) + ' · ' + def.name.toUpperCase() : MODE_NAMES[frame.mode];
+        $('result-kicker').textContent = campaign ? 'KAPITEL ' + (def.id + 1) + ' · ' + def.name.toUpperCase() : MODE_NAMES[frame.mode];
         $('result-title').textContent = frame.success === null ? 'ABGEBROCHEN' : campaign ? (frame.success ? 'MISSION ERFÜLLT' : 'MISSION GESCHEITERT')
-            : winners.some(p => p.slot === this.slot) ? (winners.length > 1 ? 'UNENTSCHIEDEN' : 'SIEG!') : 'SIEG FÜR ' + winners.map(p => p.name.toUpperCase()).join(', ');
+            : winners.some(p => p.slot === this.slot) ? (winners.length > 1 ? 'UNENTSCHIEDEN' : 'SIEG!') : 'SIEG FÜR ' + winners.map(p => nameOf(p, p.slot).toUpperCase()).join(', ');
         const victory = campaign && frame.success;
         $('result-story').hidden = !victory;
         $('result-story').textContent = victory ? def.outcome : '';
@@ -874,10 +1138,11 @@ class App {
         const rows = [...frame.pilots].sort((a, b) => b.score - a.score);
         $('result-table').innerHTML = '<tr><th>PILOT</th><th>TREFFER</th><th>PUNKTE</th></tr>' + rows.map(p =>
             `<tr class="${p.slot === this.slot ? 'me' : ''}"><td></td><td>${p.hits}</td><td>${p.score.toLocaleString('de-DE')}</td></tr>`).join('');
-        [...$('result-table').querySelectorAll('tr')].slice(1).forEach((tr, i) => { tr.firstElementChild.textContent = rows[i].name; });
+        [...$('result-table').querySelectorAll('tr')].slice(1).forEach((tr, i) => { tr.firstElementChild.textContent = nameOf(rows[i], rows[i].slot); });
         if (campaign && !frame.success) this.hud.card('MISSION GESCHEITERT', '', 'fail', 2);
         const showResult = () => {
             if (victory) this.screen = document.body.dataset.screen = 'result';
+            $('pause').hidden = true;
             $('result').hidden = false;
             this.nav.enabled = true;
             this.nav.screen($('result'), { back: () => this.task(() => this.leave()) });
@@ -929,6 +1194,6 @@ if (params.has('preview')) {
     }
     else if (screen && screen !== 'menu' && document.getElementById('screen-' + screen)) app.go(screen);
 } else {
-    void app.boot().catch(error => app.notice(error.message));
+    void app.boot().catch(error => app.notice(plain(error), false, 'error'));
 }
 if (!app.film) app.audio.music('menu');

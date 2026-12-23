@@ -21,15 +21,25 @@ export class Nav {
             const device = event.pointerType === 'touch' ? 'touch' : 'pointer';
             if (this.lastDevice !== device) { this.lastDevice = device; this.onDevice?.(this.lastDevice); }
         });
+        // a finger or the Tab key goes into a text field without passing over it
+        addEventListener('focusin', event => {
+            const field = event.target;
+            if (field.matches?.('input,select') && this.items().includes(field)) this.focus(field, false);
+        });
     }
 
-    /** Activates a screen (or overlay): its items, optional handlers { back, move(dx, dy) → handled?, action, secondary }. */
+    /**
+     * Activates a screen (or overlay): its items, optional handlers { back, move(dx, dy) → handled?, action, secondary }.
+     * Under a finger it opens at its top: nobody looks for the cursor there, and bringing it into sight would push the title off a low screen.
+     */
     screen(root, handlers = {}, initial = null) {
+        const touch = this.lastDevice === 'touch';
+        if (touch && root !== this.root) root.scrollTop = 0;
         this.root = root;
         this.handlers = handlers;
         const items = this.items();
         const keep = initial ?? items.find(item => item.dataset.default !== undefined) ?? items[0] ?? null;
-        this.focus(keep, false);
+        this.focus(keep, false, !touch);
     }
 
     items() {
@@ -37,7 +47,7 @@ export class Nav {
         return [...this.root.querySelectorAll('[data-nav]')].filter(item => !item.disabled && item.offsetParent !== null && !item.closest('[hidden]'));
     }
 
-    focus(item, sound = true) {
+    focus(item, sound = true, reveal = true) {
         if (this.current === item) return;
         this.current?.classList.remove('focus');
         this.current = item;
@@ -45,7 +55,7 @@ export class Nav {
         item.classList.add('focus');
         if (document.activeElement && document.activeElement !== item && document.activeElement.matches?.('input,select')) document.activeElement.blur();
         if (item.matches('input,select') && (sound || this.lastDevice !== 'touch')) item.focus({ preventScroll: true });
-        item.scrollIntoView?.({ block: 'nearest' });
+        if (reveal) item.scrollIntoView?.({ block: 'nearest' });
         if (sound) this.sound('move');
         this.handlers.focus?.(item);
     }

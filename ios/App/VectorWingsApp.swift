@@ -2,7 +2,7 @@ import MatGameShell
 import SwiftUI
 
 /// VectorWings for iPhone and iPad: the browser part of the game inside the MatGame shell (MatGame ios/MatGameShell). Online against a MatGame
-/// master (default games.rltx.de, Info.plist MatGameDefaultServer), offline with the crew through the page's own room (src/client/net/local.js).
+/// master (games.matcloud.info, Info.plist MatGameDefaultServer), offline with the crew through the page's own room (src/client/net/local.js).
 @main
 struct VectorWingsApp: App {
     var body: some Scene {

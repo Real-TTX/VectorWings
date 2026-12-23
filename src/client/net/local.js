@@ -91,6 +91,7 @@ export class VectorWingsPageLocal {
             case 'Ship': return this.ship(args[0]);
             case 'Start': return this.begin();
             case 'Report': this.room?.report(args[0]); return null;
+            case 'Pause': this.room?.pause(args[0] === true); return null;
             case 'Leave': this.leave(); return null;
             case 'Join': throw new Error('Offline gibt es keine anderen Partien.');
             default: throw new Error('Unbekannter Befehl.');

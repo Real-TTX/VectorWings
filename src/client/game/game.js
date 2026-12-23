@@ -13,7 +13,8 @@ import { TEAM } from '../render/models.js';
 import { PilotSim, FLAG } from './pilot.js';
 import { Cockpit } from '../render/cockpit.js';
 import { Bot, FORMATION } from './bots.js';
-import { avatarOf } from '../hud.js';
+import { avatarOf, nameOf } from '../hud.js';
+import { cockpitHint } from '../words.js';
 import { INTRO, BOSS_INTRO, PHASE_BREAK, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
 
 const BOLT_SPEED = 180, BOLT_LIFE = 1.05, SHOT_LIFE = 6, BOMB_SPEED = 90, BOMB_RADIUS = 24, ARENA_BOMB_RADIUS = 20;
@@ -322,9 +323,10 @@ export class Game {
             this.hud.comm('mira', 'Alle Staffeln: Angriff! Zielt auf die leuchtenden Teile!', true);
         } else if (phase === 'stage' && previous === 'intro') {
             this.hud.comm('mira', 'Waffen frei!');
-            if (!localStorage.getItem('vectorwings.cockpitHint')) { localStorage.setItem('vectorwings.cockpitHint', '1'); this.hud.comm('pip', 'Tipp: Mit C oder der Back-Taste wechselst du ins Cockpit.'); }
+            if (!localStorage.getItem('vectorwings.cockpitHint')) { localStorage.setItem('vectorwings.cockpitHint', '1'); this.hud.comm('pip', cockpitHint(this.app.nav?.lastDevice)); }
         } else if (phase === 'countdown') {
-            this.hud.card('KERNJAGD', this.mode === 'Battle' ? 'Drei Kerne. Wer zuletzt fliegt, gewinnt.' : 'Drei Minuten. Jeder Treffer zählt.', 'mission', 3);
+            if (this.mode === 'Battle') this.hud.card('KERNJAGD', 'Drei Kerne. Wer zuletzt fliegt, gewinnt.', 'mission', 3);
+            else this.hud.card('TREFFER AUF ZEIT', 'Drei Minuten. Jeder Treffer zählt.', 'mission', 3);
         } else if (phase === 'battle' && previous === 'countdown') {
             this.hud.card('LOS!', '', 'count', 1);
             this.audio.play('go');
@@ -1339,7 +1341,7 @@ export class Game {
                 for (const p of this.pilots.values()) {
                     if (p === own || !p.alive || !p.cur) continue;
                     const screen = this.stage.project(v1.set(p.cur[0], p.cur[1] + 3, p.cur[2]));
-                    if (screen.visible) tags.push({ x: screen.x, y: screen.y, text: p.info.name + (this.mode === 'Battle' ? ' ' + '●'.repeat(Math.max(0, p.info.cores)) : ''), color: TEAM[p.slot] });
+                    if (screen.visible) tags.push({ x: screen.x, y: screen.y, text: nameOf(p.info, p.slot) + (this.mode === 'Battle' ? ' ' + '●'.repeat(Math.max(0, p.info.cores)) : ''), color: TEAM[p.slot] });
                 }
                 this.hud.tags(tags);
             }

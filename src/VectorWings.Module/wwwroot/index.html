@@ -30,7 +30,7 @@
             <h1><span>VECTOR</span><span>WINGS</span></h1>
             <p class="tagline">DAS FALSCHE SIGNAL</p>
         </div>
-        <button class="press" id="press" data-nav data-default>START DRÜCKEN</button>
+        <button class="press" id="press" data-nav data-default disabled>LÄDT …</button>
         <small class="version" id="version"></small>
     </section>
 
@@ -38,22 +38,30 @@
         <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <div class="frame dialog">
             <h2 class="title">PILOT MELDEN</h2>
+            <p class="lead" id="account-lead" aria-live="polite" hidden></p>
             <form id="guest" hidden>
                 <label class="field">RUFNAME<input name="name" required maxlength="32" autocomplete="nickname" data-nav data-default></label>
                 <button type="submit" class="slab primary" data-nav>ALS GAST STARTEN</button>
-                <button type="button" class="slab" id="login" data-nav>MIT MATGAME-KONTO ANMELDEN</button>
+                <button type="button" class="slab" id="login" data-nav hidden>MIT MATGAME-KONTO ANMELDEN</button>
                 <button type="button" class="slab" id="link" data-nav hidden>GERÄT VERKNÜPFEN</button>
             </form>
             <form id="server-form" hidden>
-                <label class="field">MATGAME-SERVER<input name="server" placeholder="https://games.rltx.de" data-nav></label>
+                <label class="field">MATGAME-SERVER<input name="server" placeholder="https://games.matcloud.info" data-nav></label>
                 <button type="submit" class="slab primary" data-nav>VERBINDEN</button>
                 <button type="button" class="slab" id="offline" data-nav>OFFLINE GEGEN DIE CREW</button>
             </form>
-            <div id="account" class="account-actions" hidden>
-                <button type="button" class="slab primary" id="account-link" data-nav>MATGAME-KONTO VERKNÜPFEN</button>
-                <button type="button" class="slab primary" id="reconnect" data-nav>ERNEUT VERBINDEN</button>
-            </div>
-            <p class="hint" id="pilot-hint"></p>
+            <form id="account-form" hidden>
+                <label class="field">ANMELDENAME<input name="loginName" maxlength="40" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" data-nav data-default></label>
+                <label class="field">PASSWORT<input name="password" type="password" placeholder="ab 8 Zeichen" autocomplete="new-password" data-nav></label>
+                <button type="submit" class="slab primary" data-nav>KONTO ANLEGEN</button>
+            </form>
+            <button type="button" class="slab primary" id="account-create" data-nav hidden>KONTO ANLEGEN</button>
+            <button type="button" class="slab" id="account-link" data-nav hidden>MIT MATGAME-KONTO ANMELDEN</button>
+            <button type="button" class="slab primary" id="account-confirm" data-nav hidden>ANMELDEN</button>
+            <button type="button" class="slab" id="account-logout" data-nav hidden>ABMELDEN</button>
+            <button type="button" class="slab primary" id="reconnect" data-nav hidden>ERNEUT VERBINDEN</button>
+            <button type="button" class="slab" id="account-cancel" data-nav hidden>ABBRECHEN</button>
+            <p class="hint" id="pilot-hint" aria-live="polite"></p>
         </div>
     </section>
 
@@ -83,7 +91,7 @@
         <nav class="menu-list" aria-label="Hauptmenü">
             <button class="deck-choice" data-nav data-go="campaign" data-default data-info="Ein gefälschter Funkspruch. Sieben Welten. Führ die Staffel quer durchs System und bring den Konvoi nach Hause."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 3 12 21 10 13 3 10Z M10 13 20 3 M4 16 1.8 18.2 M7 18 4 21"/></svg><b>KAMPAGNE</b></button>
             <button class="deck-choice" data-nav data-go="Battle" data-info="Jedes Schiff startet mit drei Kernen. Ramm deine Gegner von hinten mit Boost, um ihnen einen Kern zu stehlen."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 6 3.5v7L12 16l-6-3.5v-7z M6 5.5l6 3.3 6-3.3 M12 9v7 M3 11v4l9 5 9-5v-4"/></svg><b>KERNJAGD</b></button>
-            <button class="deck-choice" data-nav data-go="Timed" data-info="Drei Minuten Allrange-Gefecht. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 2h6 M12 5V2 M18 7l2-2 M12 8v5l-3 2 M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg><b>TREFFER AUF ZEIT</b></button>
+            <button class="deck-choice" data-nav data-go="Timed" data-info="Drei Minuten Luftkampf in der Arena. Jeder Abschuss zählt, nach dem Absturz geht es sofort weiter."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 2h6 M12 5V2 M18 7l2-2 M12 8v5l-3 2 M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg><b>TREFFER AUF ZEIT</b></button>
             <button class="deck-choice" data-nav data-go="multi" id="menu-multi" data-info="Offene Staffeln beitreten oder einen Raumcode eingeben."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 6 14l6-3 6 3z M6.5 10 1 20l6-3 2 .8 M17.5 10 23 20l-6-3-2 .8"/></svg><b>MULTIPLAYER</b></button>
             <button class="deck-choice" data-nav data-go="profile" data-info="Rufname, Avatar und Startflugzeug deines Piloten."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 20v-1c0-6 16-6 16 0v1Z"/></svg><b>PILOTENAKTE</b></button>
             <button class="deck-choice" data-nav data-go="hangar" data-info="Wähle zwischen Lanze, Sperber und Bastion."><svg class="deck-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 19V9l10-6 10 6v10 M5 18l7-7 7 7-7-2Z M12 16v4"/></svg><b>HANGAR</b></button>
@@ -160,7 +168,7 @@
         <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <h2 class="title">HANGAR</h2>
         <div class="hangar">
-            <button class="arrow" id="ship-prev" data-nav aria-label="Voriges Schiff">◀</button>
+            <button class="arrow" id="ship-prev" data-nav aria-label="Voriges Schiff">◀&#xFE0E;</button>
             <div class="frame ship-card">
                 <small id="ship-model"></small>
                 <h3 id="ship-name"></h3>
@@ -173,7 +181,7 @@
                 </div>
                 <button class="slab primary" id="ship-choose" data-nav data-default>DIESES SCHIFF FLIEGEN</button>
             </div>
-            <button class="arrow" id="ship-next" data-nav aria-label="Nächstes Schiff">▶</button>
+            <button class="arrow" id="ship-next" data-nav aria-label="Nächstes Schiff">▶&#xFE0E;</button>
         </div>
     </section>
 
@@ -190,26 +198,34 @@
     </section>
 
     <section class="screen" id="screen-options" hidden>
+        <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <h2 class="title">OPTIONEN</h2>
-        <button class="map-back touch-only" data-go="main">‹ MENÜ</button>
         <div class="frame settings">
+            <div class="app-head ios-only"><img src="img/mark.svg" alt=""><div><strong>VectorWings</strong><small id="app-version"></small></div></div>
             <div data-touch-options></div>
+            <label class="row-option toggle"><input type="checkbox" id="set-sound" data-nav> TON</label>
             <label class="row-option">EFFEKTE<input type="range" id="set-volume" min="0" max="100" data-nav data-default></label>
             <label class="row-option">MUSIK<input type="range" id="set-music" min="0" max="100" data-nav></label>
             <label class="row-option toggle"><input type="checkbox" id="set-invert" data-nav> HÖHENRUDER UMKEHREN</label>
             <label class="row-option toggle"><input type="checkbox" id="set-cockpit" data-nav> COCKPIT-KAMERA</label>
-            <label class="row-option toggle"><input type="checkbox" id="set-mouse" data-nav> MAUSSTEUERUNG IM FLUG</label>
+            <label class="row-option toggle" id="mouse-option"><input type="checkbox" id="set-mouse" data-nav> MAUSSTEUERUNG IM FLUG</label>
             <label class="row-option">GRAFIK<select id="set-quality" data-nav><option value="auto">AUTOMATISCH</option><option value="high">HOCH</option><option value="medium">MITTEL</option><option value="low">NIEDRIG</option></select></label>
-            <button class="slab" id="sound" data-nav>TON AN</button>
+            <p class="hint" id="quality-hint">Die Grafikstufe gilt nach dem nächsten Neuladen.</p>
             <button class="slab" id="portal" data-nav>ZUM MATGAME-PORTAL</button>
-            <p class="hint">Die Grafikstufe gilt nach dem nächsten Neuladen.</p>
+            <div class="app-about ios-only">
+                <h3>ÜBER</h3>
+                <p class="hint">VectorWings iOS · © 2026 Matthias Schmoldt</p>
+                <button type="button" class="slab" data-page="datenschutz" data-nav>DATENSCHUTZERKLÄRUNG</button>
+                <button type="button" class="slab" data-page="app-support" data-nav>HILFE UND SUPPORT</button>
+                <button type="button" class="slab" data-page="impressum" data-nav>IMPRESSUM</button>
+            </div>
         </div>
     </section>
 
     <section class="screen" id="screen-help" hidden>
+        <button class="map-back touch-only" data-back>‹ ZURÜCK</button>
         <h2 class="title">STEUERUNG</h2>
-        <button class="map-back touch-only" data-go="main">‹ MENÜ</button>
-        <p class="touch-only touch-guide">Links aufsetzen und ziehen. Je weiter du ziehst, desto stärker lenkst du. Rechts feuern oder LOCK halten und loslassen. Die Rollpfeile kurz antippen für eine Fassrolle, zum Neigen gedrückt halten. In der Pause kannst du den Stick anpassen.</p>
+        <p class="touch-only touch-guide">Links aufsetzen und ziehen. Je weiter du ziehst, desto stärker lenkst du. Rechts feuern oder LOCK halten und loslassen. LINKS oder RECHTS kurz antippen für eine Fassrolle, zum Neigen gedrückt halten. In der Pause kannst du den Stick anpassen.</p>
         <div class="frame help">
             <table>
                 <tr><th></th><th>TASTATUR</th><th>MAUS</th><th>GAMEPAD</th><th>TOUCH</th></tr>
@@ -218,8 +234,8 @@
                 <tr><td>Zielsuchschuss</td><td>F halten, loslassen</td><td>Rechte Taste halten</td><td>X halten</td><td>Lock</td></tr>
                 <tr><td>Smart-Bombe (nochmal = zünden)</td><td>B</td><td>Mausrad drücken</td><td>B</td><td>Bombe</td></tr>
                 <tr><td>Boost / Bremse</td><td>Umschalt / Strg</td><td>–</td><td>RB / LB</td><td>Boost / Bremse</td></tr>
-                <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>↶ / ↷</td></tr>
-                <tr><td>Looping / Wende</td><td>R</td><td>–</td><td>Y</td><td>Looping</td></tr>
+                <tr><td>Fassrolle (antippen) / Neigen (halten)</td><td>Q / E</td><td>Mausrad drehen</td><td>LT / RT</td><td>Links / Rechts</td></tr>
+                <tr><td>Looping / Wende</td><td>R</td><td>–</td><td>Y</td><td>Loop</td></tr>
                 <tr><td>Kamera · Pause</td><td>C · Esc</td><td>–</td><td>Back · Start</td><td>Kamera · II</td></tr>
             </table>
             <p class="hint">Silberring +30 Schild · Goldring +30, jeder dritte ein Extraleben · grüner Leuchtring +50 · rote Kapsel Bombe · blaue Kapsel Laserstufe</p>
@@ -248,7 +264,7 @@
         </div>
         <div id="hud-boss" hidden><div class="boss-line"><strong id="boss-name"></strong><small id="boss-phase"></small></div><div class="boss-bar"><i id="boss-bar"></i><span>BOSS</span></div></div>
         <div id="hud-timer" hidden></div>
-        <div class="hud-score"><div><small>SCORE</small><strong id="hud-score">000000</strong></div><div class="hits"><small>TREFFER</small><b id="hud-hits">000</b></div></div>
+        <div class="hud-score"><div><small>PUNKTE</small><strong id="hud-score">000000</strong></div><div class="hits"><small>TREFFER</small><b id="hud-hits">000</b></div></div>
     </div>
     <div id="reticle-near" class="reticle near" hidden></div>
     <div id="reticle-far" class="reticle far" hidden></div>
@@ -302,7 +318,7 @@
     <label class="toggle"><input data-touch-setting="auto" type="checkbox"> Feuer beim Lenken</label>
 </template>
 <section id="pause" class="overlay" hidden>
-    <div class="frame dialog"><h2 class="title">PAUSE</h2><p class="hint">Die Partie läuft für alle anderen weiter.</p>
+    <div class="frame dialog"><h2 class="title">PAUSE</h2><p class="hint" id="pause-hint"></p>
         <div data-touch-options></div>
         <button class="slab primary" id="resume" data-nav data-default>WEITERFLIEGEN</button>
         <button class="slab" id="pause-camera" data-nav>KAMERA WECHSELN</button>

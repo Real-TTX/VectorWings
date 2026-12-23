@@ -84,6 +84,8 @@ body.touch #radar {
 }
 body.touch #radar i { width: 6px; height: 6px }
 body.touch #comm { max-width: 100% }
+/* the letters of iOS are wider: DOPPELLASER still fits beside the bombs */
+body.touch #hud-laser { letter-spacing: 0 }
 @media (orientation: landscape) {
     body.touch .hud-bottom {
         left: calc(var(--edge-l) + var(--stick-size) + 5vw); right: calc(var(--edge-r) + var(--pad)*4 + var(--gap)*3 + 8px);
@@ -92,6 +94,11 @@ body.touch #comm { max-width: 100% }
     body.touch #comm { width: 100%; margin: 0 auto; position: static }
     body.touch .meters { position: fixed; left: 50%; bottom: max(3px, calc(env(safe-area-inset-bottom) - 8px)) }
     body.touch #hud:has(#radar:not([hidden])) .touch-view { top: calc(max(8px,env(safe-area-inset-top)) + 62px) }
+}
+/* a tablet has room for the boost between the radio and the home indicator */
+@media (orientation: landscape) and (min-height: 521px) {
+    body.touch .hud-bottom { bottom: calc(var(--edge-b) + 34px) }
+    body.touch .meters { bottom: calc(env(safe-area-inset-bottom) + 5px) }
 }
 @media (orientation: portrait) {
     body.touch #hud {
@@ -125,23 +132,55 @@ body.touch .touch-only { display: block }
 body.touch [data-touch-options] { display: grid; gap: 7px; padding: 10px; background: #030d2899; border-left: 3px solid #5fd8ff }
 [data-touch-options] strong { font: italic 900 .75rem var(--display); letter-spacing: .12em; color: var(--cyan) }
 [data-touch-options] .toggle, .touch-speed { min-height: 34px; font: 700 .88rem var(--text); letter-spacing: .015em }
+.settings :is([data-touch-options] .toggle,.touch-speed) { font: italic 400 .73rem var(--display); letter-spacing: .1em; text-transform: uppercase }
+/* what a finger has to hit */
+body.touch :is(.map-back, #cinema nav button, .chapter-controls button) { min-width: 44px; min-height: 44px }
+body.touch :is(.slab, [data-touch-options] .toggle, .touch-speed, .touch-speed input, .settings .row-option, .launch-button, #bots-label, #profile-ships button, .pilot-file) { min-height: 44px }
+/* these two reach over the padding around them, the row and the card stay as high as they are */
+body.touch .settings .row-option :is(input[type=range], select) { height: 44px; margin: -6px 0 }
+body.touch #bots-label { margin-block: -.7em -.4em }
+body.touch #cinema nav { min-height: 44px }
 .touch-speed { display: grid; grid-template-columns: auto 1fr 50px; gap: 10px; align-items: center }
 .touch-speed output { text-align: right }
 .touch-speed input { margin: 0; min-width: 0; width: 100%; height: 32px; accent-color: var(--accent); touch-action: pan-y }
-body.touch :is(#screen-options,#screen-help) { justify-content: safe center; align-items: center }
+/* like every other page: from the top, the title beside the way back */
+body.touch :is(#screen-options,#screen-help,#screen-multi) { justify-content: flex-start }
+body.touch #screen-options { align-items: center }
+/* no cursor stands before the line of an empty list: it begins below its heading */
+body.touch .list .empty { margin-left: -24px }
+/* nothing but the landscape behind it */
+body.touch #lobby-hint { color: var(--ink); text-shadow: 0 1px 4px #000c }
+/* a form above the on-screen keyboard is taller than the rest of the screen: it scrolls from its top */
+body.touch #screen-pilot { justify-content: safe center }
+body.touch #screen-pilot .dialog { flex-shrink: 0 }
 body.touch :is(#screen-options,#screen-help) > * { flex-shrink: 0 }
-body.touch :is(#screen-options,#screen-help) > h2 { align-self: flex-start }
-body.touch :is(#screen-options,#screen-help) .map-back { top: clamp(18px,4vh,48px); z-index: 1 }
-body.touch .touch-guide { max-width: 680px; padding: 12px; background: #09152ede; line-height: 1.45; margin: 0 }
+body.touch #screen-options > h2 { align-self: flex-start }
+/* these screens may be longer than the display: the way back stays while they scroll */
+body.touch :is(#screen-options,#screen-help,#screen-profile,#screen-pilot) > .map-back { position: fixed; background: #162251 }
+body.touch .touch-guide { width: 100%; max-width: 930px; padding: 12px; background: #09152ede; line-height: 1.45; margin: 0 }
 body.touch .settings { max-width: 100%; padding: 14px; gap: 10px }
-body.touch .settings .row-option { grid-template-columns: 35% minmax(0,1fr); font-size: .73rem; padding: 6px 2px }
-body.touch .row-option select { width: 100%; min-width: 0; font-size: .86rem; padding: 8px }
-body.touch #screen-help .help { width: 100%; max-width: 930px; overflow-x: auto }
+body.touch .settings .row-option { grid-template-columns: 35% minmax(0,1fr); font-size: .73rem; padding: 6px 2px 6px 10px }
+/* iOS rounds a select, and the cut corners on top of that look broken: a plain field with an arrow of our own */
+body.touch .row-option select {
+    width: 100%; min-width: 0; font-size: .86rem; padding: 8px 2.2rem 8px 10px; border-radius: 0; appearance: none; -webkit-appearance: none;
+    background: linear-gradient(45deg,transparent 50%,var(--accent) 50%) right 1.2rem center/.42rem .42rem no-repeat,
+        linear-gradient(135deg,var(--accent) 50%,transparent 50%) right .8rem center/.42rem .42rem no-repeat, #050b20;
+}
+body.touch .row-option select.focus { background-color: #0b1433 }
+body.touch #screen-help .help { width: 100%; max-width: 930px; margin: 0; overflow-x: auto }
+body.touch #quality-hint { margin: 0; padding-left: 10px }
+body.touch .library { margin-top: 0 }
+body.touch .library .title { display: flex; align-items: center; min-height: 44px }
+/* the arrows beside the card, not halfway up the page */
+body.touch .hangar { align-content: end }
+/* on a phone these screens fill the page, and the chips would lie on top of them */
+@media (max-width: 900px), (max-height: 520px) { body.touch:is([data-screen=help],[data-screen=options],[data-screen=profile]) #chips { display: none } }
 @media (max-width: 900px) {
-    body.touch:is([data-screen=help],[data-screen=options]) #chips { display: none }
-    body.touch .help tr > :not(:first-child,:last-child) { display: none }
+    /* a phone has no keyboard and no mouse, but it may have a gamepad */
+    body.touch .help tr > :is(:nth-child(2),:nth-child(3)) { display: none }
     body.touch .help tr > :last-child { color: #ffe3b4 }
-    body.touch .help td { font-size: .85rem; padding-inline: 5px }
+    body.touch .help :is(th,td) { padding-inline: 5px }
+    body.touch .help td { font-size: .85rem }
 }
 body.touch #pause { padding: 8px }
 body.touch #pause .dialog { max-height: 96dvh; overflow-y: auto; gap: 8px; padding: 16px 20px }
@@ -160,11 +199,18 @@ body.touch #pause .hint { margin: 0 }
 
 /* Menus on a touch screen: no key prompts, every screen has its own back button (index.html .touch-only [data-back]) */
 body.touch-nav #prompts { display: none }
+/* where the prompts were a notice covers no button and no card. An upright screen has no room for it beside the chips */
+@media (orientation: landscape) { body.touch-nav #notice { bottom: 14px } }
 .touch-links { position: absolute; top: max(4vh, env(safe-area-inset-top)); right: max(4vw, env(safe-area-inset-right)); gap: 8px; z-index: 3 }
 body.touch .touch-links.touch-only { display: flex }
 .touch-links .map-back { position: static }
 @media (max-width: 860px), (max-height: 600px) { .touch-links { top: max(12px, env(safe-area-inset-top)); right: max(3vw, env(safe-area-inset-right)) } }
-.account-actions { display: grid; gap: 10px; margin-top: 4px }
+@media (max-height: 500px) and (orientation: landscape) {
+    body.touch #screen-pilot .dialog { width: min(460px, 64vw); padding-block: 16px; gap: 10px }
+    #account-form { grid-template-columns: 1fr 1fr }
+    #account-form input { width: 100%; min-width: 0 }
+    #account-form .slab { grid-column: 1 / -1 }
+}
 /* the lobby on a phone lying on its side: everything up to the buttons on one screen */
 @media (max-height: 500px) and (orientation: landscape) {
     #screen-lobby { gap: 10px; padding-bottom: 44px }

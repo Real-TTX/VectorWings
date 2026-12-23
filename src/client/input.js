@@ -43,6 +43,8 @@ export class Input {
         this.pulses.clear();
         this.rollHeld.left = this.rollHeld.right = 0;
         this.touch.reset();
+        // the button that closes the pause menu is no order to the ship
+        this.padPrevious = this.pad()?.buttons.map(b => b.pressed) ?? [];
     }
 
     held(action) {

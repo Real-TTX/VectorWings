@@ -33,7 +33,7 @@ export class LoopbackRoom {
             for (const [t, kind, , count] of this.def.waves) for (let i = 0; i < count; i++) this.waves[id++] = { t, kind };
         }
         this.listeners = [];
-        this.timer = setInterval(() => this.step(1 / 20), 50);
+        this.pause(false);
     }
 
     pilot(slot, name, bot, ship) {
@@ -45,7 +45,16 @@ export class LoopbackRoom {
 
     on(fn) { this.listeners.push(fn); }
 
-    dispose() { clearInterval(this.timer); }
+    /** The pause menu of a pilot alone with the crew: the room stands still. */
+    pause(on) {
+        clearInterval(this.timer);
+        if (!on && !this.disposed) this.timer = setInterval(() => this.step(1 / 20), 50);
+    }
+
+    dispose() {
+        this.disposed = true;
+        clearInterval(this.timer);
+    }
 
     get phase() {
         if (this.mode !== 'Campaign') return this.time < COUNTDOWN ? 'countdown' : this.state === 'Finished' ? 'done' : 'battle';

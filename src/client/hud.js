@@ -14,6 +14,11 @@ export const CREW = {
 };
 export const AVATARS = Object.keys(CREW);
 export const avatarOf = (pilot, slot) => Object.hasOwn(CREW, pilot?.avatar) ? pilot.avatar : SLOT_CREW[(slot ?? pilot?.slot ?? 0) % 4];
+/** How a pilot is called everywhere. Who never gave a callsign is stored as "Pilot" and goes by the name of the one on his portrait. */
+export const nameOf = (pilot, slot) => {
+    const own = (pilot?.callsign ?? pilot?.name ?? '').trim();
+    return own && own !== 'Pilot' ? own : CREW[avatarOf(pilot, slot)].name;
+};
 const $ = id => document.getElementById(id);
 
 export class Hud {
@@ -99,7 +104,6 @@ export class Hud {
         for (const p of pilots.values()) {
             const info = p.info;
             const crew = avatarOf(info, p.slot);
-            const name = info.name && info.name !== 'Pilot' ? info.name : CREW[crew].name;
             let card = p === own ? this.playerCard : this.wingCards.get(p.slot);
             if (!card) {
                 card = new PilotCard(document.createElement('div'), false);
@@ -107,7 +111,7 @@ export class Hud {
                 this.wingCards.set(p.slot, card);
             }
             card.update({
-                slot: p.slot, name, crew, alive: p.alive, out: info.out,
+                slot: p.slot, name: nameOf(info, p.slot), crew, alive: p.alive, out: info.out,
                 shield: info.shield, max: info.maxShield, cores: mode === 'Battle' ? info.cores : null,
                 arena: mode !== 'Campaign', bank: p.cur?.[5] ?? 0, pitch: p.cur?.[4] ?? 0, thrust: p.view.power
             }, t, speaker === p ? this.talk : -1);

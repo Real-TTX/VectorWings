@@ -18,7 +18,7 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
 - `npm ci && npm run build` – bundles `src/client/main.js` (+ SignalR + the MatGame SDK copied from `../MatGame/sdk/js`) into
   `src/VectorWings.Module/wwwroot/vendor/flight-bundle.js`. `npm run build -- --watch` for development.
 - `dotnet build VectorWings.slnx`, `dotnet test VectorWings.slnx` (room rules, levels, offline profile; no database).
-- `node --test tests/client/*.test.mjs` checks mobile controls, pilot animation and engine placement, enemy poses, pooled models, streamed terrain, arena arches, planet layers and all campaign bosses. The boss tests run Babylon's NullEngine through intros, phase changes and defeat.
+- `node --test tests/client/*.test.mjs` checks the connection, single methods of the app class (app.test.mjs reads them out of main.js), the account screen and its sentences, the notice line, the pilot file, the menu cursor, the offline game in the page, mobile controls, pilot animation and engine placement, enemy poses, pooled models, streamed terrain, arena arches, planet layers and all campaign bosses. The boss tests run Babylon's NullEngine through intros, phase changes and defeat.
 - The HUD reuses the cinematic pilot rigs. After editing a face, run `node scripts/portraits.mjs mira` (omit the name for all eight) and commit the generated `img/crew/*-hud.webp` sheets. This optional step needs `npm install --prefix artifacts --no-save playwright-core` and Playwright's Chromium headless shell. The regular build uses the checked-in sheets. The client tests cover the atlas dimensions, expressions, shields and arena cores.
 - Previews without a server: `node scripts/serve.mjs` → `http://localhost:2789/vectorwings/?preview=1&mission=0&t=20&god`
   (`mode=Battle|Timed`, `ship=0..2`, `bots=0`, `clean` hides the HUD, `weak` = boss with 8 % HP, `quality=low|medium|high`; `preview=main|map|hangar|options` opens a screen, `preview=menu` starts at the title, `locked` keeps the map locks). The preview uses
@@ -31,12 +31,21 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
 - Windows app: `dotnet publish src/VectorWings.App -c Release -r win-x64 -o artifacts/windows`; test with
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9786`, `MATGAME_NO_UPDATES=1`, `MATGAME_PORTABLE=1`.
 - iOS app (`ios/`, XcodeGen, bundle `info.schmoldt.vectorwings`): built on the Mac mini from the PC with `bash ios/scripts/mac.sh build|test|run|screenshots|archive|testflight`.
-  mac.sh builds the client, copies `ios/`, the web files (as `Web/vectorwings`) and `../MatGame/ios/MatGameShell` to the Mac (`Development/VectorWings/ios`,
-  `Development/MatGame/ios/MatGameShell`); `SKIP_WEB=1` keeps the web files there. `test` = the shell's unit tests + the UI tests (`ios/UITests`: a fresh install
-  and an offline flight; `MATGAME_ONLINE=1` also a guest on the master in a Kernjagd – it makes a guest account there).
-  The iOS app plays against one master (Info.plist `MatGameFixedServer`, app.info `fixedServer`): no server choice, `boot()` signs in as a guest with the
-  pilot's call sign, the menu entry SERVER becomes KONTO (link a MatGame account). Debug builds take `MATGAME_SERVER` (`https://offline.invalid` = offline).
-  On a touch screen (`nav.lastDevice === 'touch'`, body `.touch-nav`) there are no key prompts: every screen has a `.touch-only [data-back]` button. `fetch-screenshots` brings
+  mac.sh builds the client, copies `ios/`, the web files (as `Web/vectorwings`) and `../MatGame/ios/MatGameShell` to the Mac (`VectorWings/ios` and
+  `MatGame/ios/MatGameShell` in `/Volumes/Data/Development`); `SKIP_WEB=1` keeps the web files there. `test` = the shell's unit tests + the UI tests (`ios/UITests`:
+  FlightTests with a fresh install, an offline flight, its pause, a result, OPTIONEN, KONTO and MULTIPLAYER offline; AccountTests with a master inside the test, TestMaster.swift;
+  `MATGAME_ONLINE=1` also a guest on the real master in a Kernjagd – it makes a guest account there).
+  The iOS app plays against one master (Info.plist `MatGameFixedServer`, app.info `fixedServer`, https://games.matcloud.info): no server choice, `boot()` signs in as
+  a guest with the pilot's call sign, and the menu entry SERVER becomes KONTO (`ui/account.js`): the guest gets an account and keeps its progress, or signs in with
+  another one after a question, because its progress stays behind; ABMELDEN goes back to a guest. A master forgets a device after half a year without a start: when an account
+  flew here before (`vectorwings.account`), the app says that it flies as a guest now (`forgotten`). Without the master, or when it does not answer in 15 seconds, the app
+  flies offline; it looks for the master again by itself in the menus (`look()`: the network or the pilot is back) and says so. When MatGame wants a newer app (426 from
+  the game or its hub, a newer platform protocol) it flies offline too, and a notice and KONTO say that only an update helps (connection `outdated`). A side that knows
+  no pilot gets the pilot file of the device (`takesPilotAlong`), nobody fills it in twice. An app switch opens the pause menu.
+  Only in the iOS app (body `.ios`): the head with name and version and the part ÜBER in OPTIONEN. Debug builds take `MATGAME_SERVER` (`https://offline.invalid` = offline).
+  On a touch screen (`nav.lastDevice === 'touch'`, body `.touch-nav`) there are no key prompts: every screen has a `.touch-only [data-back]` button, ‹ ZURÜCK, which stays while a long screen
+  scrolls (touch.css), and whatever a finger has to hit is at least 44 px high (but for the nine entries of the main menu on a phone). A page opens at its top there (nav.screen()). iPhones are 667 to
+  956 pt wide and lie on their side: what is meant for them hangs on the height (`max-height: 520px`), the 860 px of flight.css are for narrow windows. `fetch-screenshots` brings
   `build/screenshots` back – look at them. `run` prints the page's errors; `MATGAME_QUERY=preview=1&mission=0` opens a preview in debug builds.
   The icon is `branding/icon-bleed.svg` at 1024 px, RGB without alpha (`ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`). TestFlight as for the
   Mat apps (MatDoMobile docs/RELEASE.md: one upload at a time on the Mac; the app must exist in App Store Connect first).
@@ -48,7 +57,8 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
   rise only with a hub change old apps cannot follow (docs/PROTOCOL.md).
 - **Docker:** one Dockerfile, compose files for release/dev/local, no `${VARIABLES}`, no `.env`, always a stack (`name:`).
 - **C#:** Microsoft conventions, readable names, flat code. Results go to schema `vectorwings` (tables `Match`, `PilotResult`; columns are added with `ADD COLUMN IF NOT EXISTS`).
-- **Offline rule:** `VectorWings.Local` answers every hub method and API call with the online shapes.
+- **Offline rule:** `VectorWings.Local` and `net/local.js` answer every hub method and API call with the online shapes. `Pause` exists only there: alone with the crew the
+  pause menu stops the flight, online the room goes on for everybody.
 - Texts in the game are German.
 
 ## Map
@@ -62,7 +72,8 @@ src/VectorWings.Local    VectorWingsLocal (ILocalGame: the room offline, flight-
 src/VectorWings.App      the Windows app (MatGame.Shell + embedded wwwroot + VectorWingsLocal)
 src/client               the browser part (bundled):
   main.js                app: game menus (press start, pilot, main, multiplayer, map, hangar, lobby, options, help), MatGame connection, lobby, result tally, previews
-  ui/flight-menu.js       main menu pilot and chapter panel, menu-scene.js frames the selected ship and both wingmen
+  ui/flight-menu.js       main menu pilot and chapter panel, menu-scene.js frames the selected ship and both wingmen; its hangarView() puts the ship beside the card of
+                         HANGAR and PILOTENAKTE, on an upright screen above or below it, and follows the breakpoints of flight.css
   overworld.js           one flight path in Levels.json order, chapter selection by keyboard, pad, tap and swipe. Cleared chapters, grants and the first missing chapter are playable
   render/planets.js      seven rotating worlds with local weather, orbital traffic, satellites and independent shadows. The globe, atmosphere and orbital layers scale together on selection.
   cinema/                Babylon.js crew, bridge, animated models and flight shots. script.js has a prologue at index 0 and film id + 1 after each successful mission.
@@ -70,6 +81,13 @@ src/client               the browser part (bundled):
   render/cockpit.js      cockpit camera, motion, warning lights and flight telemetry. Use ?preview=1&camera=cockpit for a temporary cockpit flight.
                          canopy and dashboard share one mesh. Avionics and attitude paint the radar, flight and system displays into a single texture.
   ui/nav.js              console-style menu navigation (keys, gamepad, pointer) over [data-nav] items
+  ui/notice.js           the line over every screen: a message for five seconds ('info', or 'error' when something went wrong), what lasts (the connection is gone), and
+                         "Moment …" when an answer takes its time. App.notice() in main.js writes there, App.task() runs whatever waits for MatGame
+  pilot-file.js          callsign, avatar and ship on this device. What MatGame did not get waits (`unsent`, also over a restart): refresh() sends it before it asks for the
+                         progress, and until then the file of MatGame does not replace it. It belongs to the account that changed it: flies() drops it for another one
+  ui/pilot-screen.js     the pilot screen (KONTO in the iOS app): its buttons and forms, wait() while MatGame has to answer; account.js decides what it shows (accountView) and
+                         holds the sign-in with a code
+  words.js               sentences that depend on the version, the device or an error: plain(error) turns what the hub and the browser say into German
   game/game.js           one match: clock sync, own/bot/remote ships, deterministic enemies + fire, shots, bolts, charged shots, bombs, pickups, boss, camera direction, reports
   game/pilot.js          flight model (rail + arena), barrel roll, tilt, loop/U-turn, boost/brake meter, weapons; game/bots.js wingmen and arena bots
   level.js rail.js       wave expansion and movement patterns; the curved rail (rail coordinates s/x/y ↔ world)
@@ -80,11 +98,14 @@ src/client               the browser part (bundled):
   worlds/                themes, common (chunk streaming, terrain strips, trees), shores (canyon, waterfalls and lake settlements), river, desert, orbit, city, frost, tempest, caldera, arena
   bosses/                base (parts, armour, scheduling), finish (paint, edge lighting, hit and damage feedback), carapace (bevels and rings), signal (shared phase cues),
                          warden and river-armor (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
-  convoy.js (evacuation ferries), hud.js, crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
+  convoy.js (evacuation ferries), hud.js (nameOf: a pilot without a callsign goes by the name of his avatar, everywhere), crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
+  net/connection.js      from the SDK's connect() to the transport: guest sign-in, hub or offline game (also for an app that is too old), when the app looks for the master
+                         again, when the pilot file goes along, whether the master has forgotten the device. boot(), reach() and take() in main.js follow it; the line at
+                         the edge always says how it ended, a notice says that the connection broke
   net/local.js           VectorWingsPageLocal: the offline game in the page for the iOS app (hub methods, /progress, /profile, the saved profile; room = LoopbackRoom)
 src/VectorWings.Module/wwwroot   index.html, flight.css, navigation.css (formation and campaign chart), instruments.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
-ios/                     the iOS app: project.yml (XcodeGen), App/VectorWingsApp.swift (MatGameView), Resources (icon), UITests/FlightTests, scripts (mac.sh, build.sh, testflight.sh)
+ios/                     the iOS app: project.yml (XcodeGen), App/VectorWingsApp.swift (MatGameView), Resources (icon), UITests (FlightTests, AccountTests), scripts (mac.sh, build.sh, testflight.sh, check-release.sh)
 branding/                icon.svg (the mark), icon-bleed.svg (the iOS icon)
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```

@@ -74,6 +74,41 @@ test('a campaign flight: lobby, start, frames, and the win cleared, scored and s
     assert.deepEqual(stored.at(-1).cleared, [0]);
 });
 
+test('the pause menu stops the flight, like the C# offline game', async t => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const { local, emitted } = await start();
+    const fly = () => {
+        local.invoke('Create', ['Campaign', 0, true, 0, 'mira', 'Nova']);
+        local.invoke('Start', []);
+    };
+    const frames = milliseconds => {
+        const before = emitted.length;
+        t.mock.timers.tick(milliseconds);
+        return emitted.length - before;
+    };
+    fly();
+    assert.equal(frames(500), 10);
+    const { time } = local.room;
+    assert.equal(local.invoke('Pause', [true]), null);
+    assert.equal(frames(60000), 0);
+    assert.equal(local.room.time, time);
+    local.invoke('Pause', [false]);
+    assert.equal(frames(500), 10);
+    // one clock, however often the menu closes
+    local.invoke('Pause', [false]);
+    assert.equal(frames(500), 10);
+
+    // a flight that was left stays silent, and the next one does not begin behind the pause menu of the last one
+    local.invoke('Pause', [true]);
+    const left = local.room;
+    local.invoke('Leave', []);
+    left.pause(false);
+    assert.equal(frames(500), 0);
+    fly();
+    assert.equal(frames(500), 10);
+    local.dispose();
+});
+
 test('arena results count matches and the best score, never campaign chapters', () => {
     const progress = { matches: 0, cleared: [], bestScore: 10, best: [], medals: [], pilot: null };
     const next = record(progress, { mode: 'Battle', mission: -1, success: true, pilots: [{ score: 50, hits: 99 }] });

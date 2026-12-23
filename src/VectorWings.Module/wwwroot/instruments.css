@@ -57,7 +57,7 @@
 .crew-name { flex: 1 }
 .crew-name b {
     font: italic 900 .88em/1.14 var(--display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 .1em #020d25;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: .16em; /* the slanted last letter leans over its box */
 }
 .pilot-card .crew-name b { font-size: 1.2em }
 .reserves { font: italic 900 .9em/1 var(--display); color: #fff3d4; flex: none }
@@ -208,7 +208,7 @@
 @media (max-height: 520px), (max-width: 700px) {
     .hud-left { font-size: clamp(10px, min(1.37vw, 2.79dvh), 11.6px) }
     .crew-card { --face: 2.95em; --level: .61em; width: 14.15em }
-    .crew-card.pilot-card { --face: 5.12em; width: 19.2em; --level: .86em }
+    .crew-card.pilot-card { --face: 5.12em; width: 20.2em; --level: .86em }
     .crew-glass { gap: .4em; padding: .12em .85em .12em .12em }
     .pilot-card .crew-glass { gap: .48em; padding: .2em .92em .2em .2em }
     .crew-name b { font-size: .99em }
@@ -218,6 +218,7 @@
     .wing-card .vitals svg { display: none }
     .reserves { font-size: .94em }
     .payload { font-size: .8em; letter-spacing: .01em }
+    #hud-laser::before { display: none }
     .crew-status { font-size: .79em }
     #hud-wing { gap: .19em; margin-top: .27em }
     #hud-boss { width: 35vw; left: 54% }

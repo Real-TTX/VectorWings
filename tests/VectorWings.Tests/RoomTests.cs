@@ -1,3 +1,5 @@
+using System.Text.Json;
+using MatGame.Local;
 using VectorWings.Core;
 using VectorWings.Local;
 using Xunit;
@@ -361,5 +363,41 @@ public sealed class RoomTests
         Assert.Equal([1], progress.Medals);
         Assert.Equal(4200, progress.Best.Single(pair => pair[0] == 1)[1]);
         Assert.Equal("Ace", progress.Pilot!.Callsign);
+    }
+
+    /// <summary>The app around the offline game.</summary>
+    private sealed class Host : ILocalHost
+    {
+        public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "vectorwings-" + Guid.NewGuid().ToString("N"));
+        public string PlayerName => "Gast";
+        public void Emit(string name, params object?[] args) { }
+        public void Log(string message) { }
+    }
+
+    [Fact]
+    public async Task OfflineThePauseMenuStopsTheFlight()
+    {
+        await using var local = new VectorWingsLocal();
+        await local.StartAsync(new Host(), CancellationToken.None);
+        await Fly();
+        Assert.NotNull(local.Step().Message);
+        await Invoke("Pause", true);
+        Assert.Null(local.Step().Message);
+        await Invoke("Pause", false);
+        Assert.NotNull(local.Step().Message);
+
+        // the next flight does not begin behind the pause menu of the last one
+        await Invoke("Pause", true);
+        await Fly();
+        Assert.NotNull(local.Step().Message);
+
+        async Task Fly()
+        {
+            await Invoke("Create", "Campaign", 0, true, 0, "mira", "Nova");
+            await Invoke("Start");
+        }
+
+        Task<JsonElement?> Invoke(string method, params object[] args) =>
+            local.InvokeAsync(method, [.. args.Select(arg => JsonSerializer.SerializeToElement(arg))], CancellationToken.None);
     }
 }

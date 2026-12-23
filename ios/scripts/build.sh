@@ -2,8 +2,9 @@
 # Runs on the Mac (in ios/ of VectorWings, MatGame beside it): generates the Xcode project and builds, tests or starts VectorWings in the simulator.
 #   scripts/build.sh build         builds the app for the simulator
 #   scripts/build.sh shell-test    the unit tests of MatGame's shell (../../MatGame/ios/MatGameShell) in the simulator
-#   scripts/build.sh test          shell-test, then the UI tests of the app (a fresh install and an offline flight; MATGAME_ONLINE=1 also a guest
-#                                  on games.rltx.de in a short Kernjagd – it makes a guest account there)
+#   scripts/build.sh test          shell-test, then the UI tests of the app (a fresh install, an offline flight, the account page and a connection
+#                                  that comes and goes, against a small MatGame in the test itself; MATGAME_ONLINE=1 also a guest on
+#                                  games.matcloud.info, the server people play on, in a short Kernjagd – it makes a guest account there)
 #   scripts/build.sh screenshots   the UI tests with their screenshots in build/screenshots (TEST_ONLY=<class>/<test> runs one)
 #   scripts/build.sh run           builds, installs and starts the app in the simulator; the page's errors show in the output
 #                                  (MATGAME_QUERY=preview=1&mission=0 opens a preview, MATGAME_RESET=1 starts like a fresh install)
@@ -42,7 +43,7 @@ shut_down_after() {
 }
 
 pretty() {
-  if command -v xcbeautify >/dev/null; then xcbeautify --quiet; else grep -E 'error:|warning: .*\.swift|\*\* .* \*\*|Test Case .* (passed|failed)|Executed [0-9]+ test|XCTAssert' || true; fi
+  if command -v xcbeautify >/dev/null; then xcbeautify --quiet; else grep -E 'error:|encountered an error|\.swift:[0-9]+:[0-9]+: warning: |\*\* .* \*\*|Test Case .* (passed|failed)|Executed [0-9]+ test|XCTAssert' || true; fi
 }
 
 xcode() {
@@ -50,19 +51,36 @@ xcode() {
   xcodebuild -project $app.xcodeproj -derivedDataPath build/dd "$@" 2>&1 | tee build/xcodebuild.log | pretty
 }
 
+# A failed assertion reads the object files of the app for its stack. On the second disk (/Volumes/…) macOS asks on the screen whether the app may – over SSH
+# nobody answers, and the test stands still instead of failing. Without debug symbols there is nothing to read; the line of the assertion is there all the same.
+quiet_symbols=()
+case "$PWD" in /Volumes/*) quiet_symbols=(GCC_GENERATE_DEBUGGING_SYMBOLS=NO) ;; esac
+
+# The shell's tests have no app around them: the simulator's xctest opens their bundle itself, and on the second disk it may not ("Failed to create a bundle
+# instance", without a single test case). There they build on the internal disk, which is small: the folder goes away again.
 shell_test() {
-  (cd $shell && set -o pipefail && xcodebuild -scheme MatGameShell -destination "id=$1" -derivedDataPath "$OLDPWD/build/dd-shell" test 2>&1 \
-    | tee "$OLDPWD/build/shell-test.log" | pretty)
+  local dd=$PWD/build/dd-shell ok=0
+  case "$PWD" in /Volumes/*) dd=$(mktemp -d /tmp/matgame-shell.XXXXXX) ;; esac
+  (cd $shell && set -o pipefail && xcodebuild -scheme MatGameShell -destination "id=$1" -derivedDataPath "$dd" \
+    -collect-test-diagnostics never ${quiet_symbols[@]+"${quiet_symbols[@]}"} test 2>&1 \
+    | tee "$OLDPWD/build/shell-test.log" | pretty) || ok=$?
+  case "$dd" in /tmp/*) rm -rf "$dd" ;; esac
+  return $ok
 }
 
 ui_test() {
-  local udid=$1
+  local udid=$1 shots ok=0
   rm -rf build/screenshots build/ui.xcresult
   mkdir -p build/screenshots
-  export TEST_RUNNER_SCREENSHOT_DIR="$PWD/build/screenshots"
+  # the runner in the simulator writes the pictures: onto the second disk it may not (macOS asks, see above), so they take the way over /tmp
+  shots=$(mktemp -d /tmp/vectorwings-shots.XXXXXX)
+  export TEST_RUNNER_SCREENSHOT_DIR="$shots"
   for name in $(compgen -v | grep -E '^MATGAME_'); do export "TEST_RUNNER_$name=${!name}"; done
-  xcode -scheme "$app" -destination "id=$udid" -resultBundlePath build/ui.xcresult ${TEST_ONLY:+-only-testing:${app}UITests/$TEST_ONLY} test
+  xcode -scheme "$app" -destination "id=$udid" -resultBundlePath build/ui.xcresult ${TEST_ONLY:+-only-testing:${app}UITests/$TEST_ONLY} \
+    -collect-test-diagnostics never ${quiet_symbols[@]+"${quiet_symbols[@]}"} test || ok=$?
+  cp -R "$shots/." build/screenshots/ && rm -rf "$shots"
   ls build/screenshots
+  return $ok
 }
 
 mkdir -p build

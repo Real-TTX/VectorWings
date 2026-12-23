@@ -10,6 +10,17 @@ import { ShipView } from './render/actors.js';
 // when the player is flying one of the more compact ships.
 const FORMATIONS = [[0, 1, 2], [1, 2, 0], [2, 1, 0]];
 
+/** Where the camera stands so that the ship turns where the page leaves room (flight.css .hangar and .profile-grid). `side` 1 is the hangar: left of the
+    card. -1 is the pilot file: between the card and the portrait. There is less room there and on a phone lying on its side: farther away. On an upright
+    screen the card is as wide as the page, the ship flies above it in the hangar and below the pilot file, which hangs from the top. */
+export function hangarView(width, height, side) {
+    const aspect = width / Math.max(1, height), file = side < 0;
+    const phone = aspect > 1 && height <= 520, wide = phone || (aspect > 1 && width > 860);
+    if (!wide) return file ? { shift: 0, back: 11, look: 14.6 + 2.4 / aspect } : { shift: 0, back: 8.5, look: 11.6 };
+    if (file) return { shift: -3.1, back: 13, look: 13 };
+    return phone ? { shift: 4.25 * aspect, back: 11.5, look: 13 } : { shift: 3.2, back: 8.5, look: 13 };
+}
+
 export class MenuScene {
     constructor(stage, key = 'river') {
         this.stage = stage;
@@ -28,8 +39,10 @@ export class MenuScene {
         for (let i = 0; i < 40; i++) this.world.update(this.rail.speed * this.t - 30);
     }
 
-    showHangar(design, slot = 0) {
+    /** `side`: where the page leaves room for the ship, 1 on the left (the hangar), -1 on the right (the pilot file). */
+    showHangar(design, slot = 0, side = 1) {
         this.shipDesign = design;
+        this.side = side;
         if (this.hangar?.design !== design || this.hangar?.slot !== slot) {
             this.hangar?.dispose();
             this.hangar = new ShipView(this.stage, design, slot, { shadow: false });
@@ -76,9 +89,9 @@ export class MenuScene {
             const cycle = t % 8;
             const thrust = cycle < 1.4 ? -1 : cycle > 2.4 && cycle < 3.8 ? 1 : 0;
             this.hangar.place(p, rail.heading(s) + spin, Math.sin(t * 1.2) * .08, Math.sin(t) * .21, null, thrust);
-            const desktop = innerWidth > 860;
-            eye = rail.toWorld(s + 6 - 8.5, desktop ? 3.2 : 0, 14.6, new Vector3());
-            look = rail.toWorld(s + 6, desktop ? 3.2 : 0, desktop ? 13 : 11.6, new Vector3());
+            const view = hangarView(innerWidth, innerHeight, this.side);
+            eye = rail.toWorld(s + 6 - view.back, view.shift, 14.6, new Vector3());
+            look = rail.toWorld(s + 6, view.shift, view.look, new Vector3());
         } else {
             const a = Math.sin(t * .07) * .9;
             eye = rail.toWorld(s - 18 + Math.cos(a) * 4, Math.sin(a) * 16, 17 + Math.sin(t * .1) * 3, new Vector3());

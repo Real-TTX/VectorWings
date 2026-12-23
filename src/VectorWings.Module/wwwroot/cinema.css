@@ -36,10 +36,10 @@
 #film-sub { font-size: .29em; color: #ffcb82 }
 #prompts kbd.pad.x { background: #187cf0 }
 #screen-films { background: linear-gradient(125deg,#070e23f5,#080b22dd) }
-.library { position: relative; margin: auto; width: min(94vw,1320px) }
+.library { position: relative; margin: auto; width: min(100%,1320px) }
 .library .title { margin: 0 0 .55em }
 .library .map-back { top: 0; right: 0 }
-#film-list { display: grid; grid-template-columns: repeat(4,1fr); gap: clamp(8px,1.4vw,16px) }
+#film-list { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(8px,1.4vw,16px) }
 #film-list button {
     position: relative; isolation: isolate; display: flex; align-items: flex-start; justify-content: flex-end; flex-direction: column;
     text-align: left; padding: .9em; gap: .33em; aspect-ratio: 1.45; color: white; border: 1px solid #7590b655; border-radius: 6px;
@@ -52,7 +52,7 @@
 #film-list small { font-size: .58em }
 body[data-screen=result] #result { background: linear-gradient(#060d22a1,#050817b0), url(img/nebula.jpg) center/cover }
 @media (max-width: 800px) {
-    #film-list { grid-template-columns: repeat(2,1fr) }
+    #film-list { grid-template-columns: repeat(2,minmax(0,1fr)) }
     #film-list button { aspect-ratio: 1.5; padding: .63em }
 }
 @media (max-aspect-ratio: 1/1) {
@@ -65,7 +65,7 @@ body[data-screen=result] #result { background: linear-gradient(#060d22a1,#050817
     #film-list button { aspect-ratio: 1.26 }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-    #film-list { grid-template-columns: repeat(4,1fr); gap: 7px }
+    #film-list { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px }
     #film-list button { aspect-ratio: 1.55; padding: .55em; font-size: .79rem }
     .library .title { font-size: 1.15rem; margin-bottom: 12px }
     #film-caption { bottom: 4vh; font-size: clamp(.84rem,3.9vh,1.1rem) }

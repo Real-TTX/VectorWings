@@ -2,6 +2,7 @@
 
 Hub `/vectorwings/hub` (SignalR, JSON, camelCase), API `/vectorwings/api`. Offline in der App beantwortet `VectorWings.Local` dieselben Aufrufe
 mit denselben Formen (`LocalTransport` des MatGame-SDK). Spielprotokoll **3** (`VectorWingsModule.Protocol`), Mindestversion der Apps `0.3.0`.
+Eine ältere App bekommt von API und Hub `426`: Sie fliegt offline und sagt, dass nur ein Update hilft.
 
 ## API
 
@@ -68,6 +69,9 @@ Flags: `1` Feuer · `2` Boost · `4` Bremse · `8` Fassrolle · `16` Looping/Wen
 ## Offline
 
 `VectorWings.Local` hostet denselben `Room` (Gast + Crew als Bots) und speichert `flight-progress.json` (`matches, cleared, bestScore, best: [[mission, score]], medals`).
+
+Nur hier gibt es `Pause` (`an: bool`, ohne Antwort): Das Pausenmenü hält den Raum an, bis es sich schließt oder der Pilot die Partie verlässt. Der Hub kennt den Aufruf nicht,
+online läuft die Partie für alle weiter.
 
 In der iOS-App gibt es kein C#: Dort antwortet `src/client/net/local.js` (`VectorWingsPageLocal`) im Browser-Teil mit denselben Formen. Der Raum ist der `LoopbackRoom`, der Spielstand
 hat dieselben Felder und liegt im Speicher der Hülle unter `local.vectorwings` (MatGame docs/PROTOCOL.md „Offline in the page“). Wer `VectorWingsLocal` ändert, ändert `local.js` mit.

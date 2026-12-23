@@ -1,70 +1,17 @@
 import XCTest
 
-/// The app on a fresh install, as on a phone: no key prompts, touch back buttons, the fixed master.
-/// - testOfflineFlight: the master is unreachable (MATGAME_SERVER=https://offline.invalid): offline with the crew through the menus into chapter 1.
+/// The way into a flight: no key prompts, touch back buttons, the fixed master.
+/// - testOfflineFlight: the master is unreachable (https://offline.invalid): offline with the crew through the menus into chapter 1, and into the pause menu.
 /// - testOnlineGuestArena (only with MATGAME_ONLINE=1, it makes a guest on the master): signed in as a guest by itself, the KONTO screen, a short Kernjagd.
-/// Screenshots go to SCREENSHOT_DIR (scripts/build.sh screenshots).
-final class FlightTests: XCTestCase {
-    private var app: XCUIApplication!
-    private var shots = 0
-
-    override func setUp() {
-        continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
-    }
-
-    private func launch(server: String? = nil) {
-        app = XCUIApplication()
-        app.launchEnvironment["MATGAME_RESET"] = "1"
-        let environment = ProcessInfo.processInfo.environment
-        if let server = server ?? environment["MATGAME_SERVER"] { app.launchEnvironment["MATGAME_SERVER"] = server }
-        if let query = environment["MATGAME_QUERY"] { app.launchEnvironment["MATGAME_QUERY"] = query }
-        app.launch()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20))
-    }
-
-    private func shot(_ name: String) {
-        let png = XCUIScreen.main.screenshot().pngRepresentation
-        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        guard let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
-        shots += 1
-        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(String(format: "%02d-%@.png", shots, name)))
-    }
-
-    private func dump(_ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
-        try? app.debugDescription.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
-    }
-
-    private func wait(_ seconds: TimeInterval) {
-        let until = Date().addingTimeInterval(seconds)
-        while Date() < until { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
-    }
-
-    private func button(_ label: String, timeout: TimeInterval = 20) -> XCUIElement {
-        let match = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", label, "▶ " + label)).firstMatch
-        XCTAssertTrue(match.waitForExistence(timeout: timeout), "no button \(label)")
-        return match
-    }
-
-    /// No keyboard or gamepad prompts on a touch screen.
-    private func assertNoKeyPrompts(_ screen: String) {
-        for key in ["ENTER", "ESC"] {
-            let text = app.webViews.staticTexts.matching(NSPredicate(format: "label == %@", key)).firstMatch
-            XCTAssertFalse(text.exists && text.isHittable, "key prompt \(key) on \(screen)")
-        }
-    }
-
-    /// Title → offline (the master does not answer) → the pilot file → hangar and back → campaign (prologue skipped) → chapter 1 with the crew.
+final class FlightTests: GameTestCase {
+    /// Title → offline (the master does not answer) → the pilot file → hangar and back → campaign (prologue skipped) → chapter 1 with the crew → pause.
     func testOfflineFlight() {
         launch(server: "https://offline.invalid")
+        shot("loading")
         wait(3)
         assertNoKeyPrompts("title")
         shot("title")
-        button("▶START DRÜCKEN").tap()
+        begin()
         wait(3)
         shot("profile")
         assertNoKeyPrompts("profile")
@@ -106,6 +53,68 @@ final class FlightTests: XCTestCase {
         shot("flight-after-fast-taps")
         wait(3)
         shot("flight")
+        button("Pause").tap()
+        line("Das Spiel ist angehalten.")
+        shot("pause")
+        button("WEITERFLIEGEN").tap()
+        wait(until: { !self.app.webViews.buttons["WEITERFLIEGEN"].exists }, "the pause menu stays")
+        // a call, or a look at another app: the flight waits in the pause menu
+        XCUIDevice.shared.press(.home)
+        wait(2)
+        app.activate()
+        line("Das Spiel ist angehalten.")
+        shot("pause-after-another-app")
+        button("PARTIE VERLASSEN").tap()
+        button("STARTEN")
+    }
+
+    /// After a flight the whole result is in sight, from the title to the button, also on a phone lying on its side. A preview: the last seconds of an arena.
+    func testResultFitsTheScreen() {
+        launch(server: "https://offline.invalid", query: "preview=1&mode=Timed&t=178")
+        let close = button("WEITER", timeout: 60)
+        wait(2)
+        shot("result")
+        XCTAssertTrue(close.isHittable, "WEITER is out of reach")
+        XCTAssertTrue(app.webViews.staticTexts["TREFFER AUF ZEIT"].firstMatch.isHittable, "the title of the result is out of sight")
+    }
+
+    /// Who made the app, its version and the pages behind it, nothing about a mouse, and what KONTO and MULTIPLAYER say without a connection.
+    func testOptionsAndAccountOffline() {
+        launch(server: "https://offline.invalid")
+        begin()
+        let save = button("AKTE SPEICHERN")
+        XCTAssertTrue(save.isHittable, "the first page of a new pilot has no way on")
+        save.tap()
+        button("MULTIPLAYER").tap()
+        line("Multiplayer braucht eine Verbindung zu MatGame.")
+        shot("multiplayer-offline")
+        button("OPTIONEN").tap()
+        line("Version ")
+        XCTAssertGreaterThanOrEqual(line("OPTIONEN").frame.minY, 0, "the options open scrolled down")
+        shot("options")
+        for page in ["DATENSCHUTZERKLÄRUNG", "HILFE UND SUPPORT", "IMPRESSUM"] { button(page) }
+        line("VectorWings iOS · © 2026 Matthias Schmoldt")
+        line("COCKPIT-KAMERA")
+        assertNoLine("MAUSSTEUERUNG")
+        app.swipeUp()
+        app.swipeUp()
+        wait(1)
+        XCTAssertTrue(button("IMPRESSUM").isHittable, "the end of the options is out of reach")
+        XCTAssertTrue(button("‹ ZURÜCK").isHittable, "no way back from the end of the options")
+        shot("options-about")
+        button("‹ ZURÜCK").tap()
+        button("STEUERUNG").tap()
+        line("Links aufsetzen und ziehen.")
+        assertNoKeyPrompts("help")
+        shot("help")
+        button("‹ ZURÜCK").tap()
+        button("KONTO").tap()
+        line("Du fliegst offline mit der Crew.")
+        shot("account-offline")
+        button("ERNEUT VERBINDEN").tap()
+        line("Keine Verbindung zu MatGame. Versuch es gleich noch einmal.")
+        button("‹ ZURÜCK").tap()
+        button("KAMPAGNE")
     }
 
     /// Only with MATGAME_ONLINE=1: each run makes a guest account on the master.
@@ -114,7 +123,7 @@ final class FlightTests: XCTestCase {
         launch()
         wait(3)
         shot("online-title")
-        button("▶START DRÜCKEN").tap()
+        begin()
         wait(3)
         shot("online-after-start")
         dump("online-after-start")
@@ -130,7 +139,7 @@ final class FlightTests: XCTestCase {
         wait(3)
         shot("online-account")
         assertNoKeyPrompts("account")
-        XCTAssertTrue(button("MATGAME-KONTO VERKNÜPFEN").exists)
+        XCTAssertTrue(button("MIT MATGAME-KONTO ANMELDEN").exists)
         button("‹ ZURÜCK").tap()
         wait(2)
         button("KERNJAGD").tap()

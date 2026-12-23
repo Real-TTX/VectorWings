@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expression, health, radioFrame } from '../../src/client/crew-hud.js';
-import { AVATARS } from '../../src/client/hud.js';
+import { AVATARS, nameOf } from '../../src/client/hud.js';
 
 test('shield warnings use each pilot’s maximum and clear stale HP while down', () => {
     const pilot = { alive: true, shield: 65, max: 130, cores: null };
@@ -74,4 +74,15 @@ test('each selectable avatar has a distinct transparent WebP atlas of 8 × 6 squ
         hashes.add(createHash('sha256').update(image).digest('hex'));
     }
     assert.equal(hashes.size, 8);
+});
+
+test('a pilot without a callsign goes by the name of the one on his portrait, everywhere the same', () => {
+    assert.equal(nameOf({ callsign: 'Falke', avatar: 'sola' }), 'Falke');
+    // the menus have a pilot file, a frame of the room has a name
+    for (const pilot of [{ callsign: 'Pilot', avatar: 'sola' }, { name: 'Pilot', avatar: 'sola' }, { callsign: ' ', avatar: 'sola' }, { avatar: 'sola' }])
+        assert.equal(nameOf(pilot), 'Sola');
+    // without an avatar his place in the squadron decides, as for the portrait
+    assert.equal(nameOf({ name: 'Pilot' }, 1), 'Brakk');
+    assert.equal(nameOf({ name: 'Pilot', slot: 3 }), 'Pip');
+    assert.equal(nameOf(null), 'Mira');
 });

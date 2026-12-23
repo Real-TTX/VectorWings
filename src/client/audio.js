@@ -478,6 +478,7 @@ export class Audio {
         this.lastPlayed = new Map();
     }
 
+    /** Starts the sound, after the first touch or key, and again whenever it stopped. */
     unlock() {
         if (!this.context) {
             const Context = window.AudioContext || window.webkitAudioContext;
@@ -493,7 +494,14 @@ export class Audio {
             this.updateVolume();
             if (this.pending) { this.musicPlayer.play(this.pending); this.pending = null; }
         }
-        if (this.context.state === 'suspended') void this.context.resume();
+        // iOS calls it 'interrupted' after a phone call or in the background, and refuses while the call lasts: the next touch tries again
+        if (this.context.state !== 'running') void this.context.resume().catch(() => {});
+    }
+
+    /** A paused film keeps the sound still. */
+    pause(on) {
+        if (on) void this.context?.suspend().catch(() => {});
+        else if (this.context) this.unlock();
     }
 
     updateVolume() {

@@ -24,6 +24,7 @@ body:is([data-screen=main],[data-screen=map]) #network::before {
     content: ''; width: 1.1em; height: 1em; background: var(--cyan);
     clip-path: polygon(0 100%,0 65%,23% 65%,23% 100%,39% 100%,39% 34%,62% 34%,62% 100%,78% 100%,78% 0,100% 0,100% 100%);
 }
+body:is([data-screen=main],[data-screen=map]) #network:not([data-connection=online])::before { background: #7f8db3 }
 @media (max-width: 950px), (max-height: 610px) {
     body:is([data-screen=main],[data-screen=map]) :is(#chips,#prompts) { display: none }
     body:is([data-screen=main],[data-screen=map]) { --inset-b: max(3dvh,env(safe-area-inset-bottom)); --edge: 3vw }
@@ -50,7 +51,7 @@ body:is([data-screen=main],[data-screen=map]) #network::before {
 #menu-pilot { width: 4.1em; height: 4.1em; background: radial-gradient(ellipse at 60% 65%,#4381a8,#0c2041 72%); clip-path: var(--nose) }
 #menu-pilot i { display: block; width: 100%; height: 100%; background-size: 800% 600% }
 .pilot-file span { display: grid; gap: .14em; text-align: left; text-transform: uppercase; min-width: 7em }
-.pilot-file b { font: italic 900 1.21em var(--display); max-width: 18vw; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.pilot-file b { font: italic 900 1.21em var(--display); max-width: 18vw; padding-right: .16em; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
 .pilot-file small { color: #89dcff; font-weight: 800; font-size: .73em; letter-spacing: .09em }
 .menu-list {
     display: grid; grid-auto-rows: minmax(0,1fr); gap: clamp(4px,.9dvh,12px); align-self: center;
@@ -90,7 +91,7 @@ body:is([data-screen=main],[data-screen=map]) #network::before {
     clip-path: polygon(0 0,38% 0,100% 50%,38% 100%,0 100%,55% 50%);
 }
 .deck-choice:active, .launch-button:active { scale: .98 }
-.deck-choice:disabled { opacity: .58; cursor: default }
+.deck-choice:is(:disabled,[aria-disabled=true]) { opacity: .58; cursor: default }
 .deck-info {
     position: relative; width: min(42vw,640px); align-self: end; justify-self: end; padding: 1.1em 1.55em 1em 1.6em;
     background: var(--glass); box-shadow: var(--edge-light); clip-path: var(--nose);
@@ -335,6 +336,7 @@ body:is([data-screen=main],[data-screen=map]) #network::before {
     .map-links .map-back { padding: .69em .82em }
     .map-actions { gap: .42em }
     .launch-button { min-height: 33px }
+    #bots-label { gap: 6px; letter-spacing: 0; white-space: nowrap }
     .world-name { padding-inline: .5em }
 }
 @media (max-height: 358px) and (orientation: landscape) {
