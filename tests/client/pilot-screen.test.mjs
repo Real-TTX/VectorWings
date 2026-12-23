@@ -60,7 +60,7 @@ test('making an account: the screen says that it works and has no button until M
     made.resolve();
     await app.last;
     assert.deepEqual(asked, [['Nova', 'falke', 'geheim123']]);
-    assert.deepEqual([buttons(), hint()], [['account-logout'], 'Angemeldet als Nova. Fortschritt und Medaillen liegen in deinem MatGame-Konto.']);
+    assert.deepEqual([buttons(), hint()], [['account-logout', 'account-delete'], 'Angemeldet als Nova. Fortschritt und Medaillen liegen in deinem MatGame-Konto.']);
     assert.deepEqual([app.accountName, app.said, app.remembered], ['Nova', ['Konto angelegt.'], 'account']);
 });
 
@@ -113,7 +113,7 @@ test('whoever leaves while MatGame makes the account gets the answer as a notice
     made.resolve();
     await app.last;
     assert.equal(app.said.at(-1), 'Konto angelegt.');
-    assert.deepEqual(buttons(), ['account-logout']);
+    assert.deepEqual(buttons(), ['account-logout', 'account-delete']);
 });
 
 test('an account whose answer got lost is an account all the same', async () => {
@@ -124,7 +124,7 @@ test('an account whose answer got lost is an account all the same', async () => 
     element('account-create').onclick();
     fill('falke', 'geheim123');
     await app.last;
-    assert.deepEqual([app.said, buttons()], [['Konto angelegt.'], ['account-logout']]);
+    assert.deepEqual([app.said, buttons()], [['Konto angelegt.'], ['account-logout', 'account-delete']]);
 });
 
 test('signing out: the screen says that it works until the guest flies, also when MatGame does not answer', async () => {
@@ -139,6 +139,28 @@ test('signing out: the screen says that it works until the guest flies, also whe
     back.resolve();
     await app.last;
     assert.deepEqual([app.said, buttons()], [['Abgemeldet. Du fliegst wieder als Gast.'], ['account-create', 'account-link']]);
+});
+
+test('deleting the account: a question first, then the pilot flies on as a guest', async () => {
+    let deleted = 0;
+    const app = game({ account: { name: 'Fuchs', isGuest: false }, deleteAccount: async () => { deleted++; } });
+    app.change = async () => { app.session.account = { name: 'Pilot', isGuest: true }; };
+    element('account-delete').onclick();
+    assert.deepEqual([deleted, buttons()], [0, ['account-erase', 'account-cancel']]);
+    element('account-cancel').onclick();
+    assert.deepEqual(buttons(), ['account-logout', 'account-delete']);
+    element('account-delete').onclick();
+    element('account-erase').onclick();
+    await app.last;
+    assert.deepEqual([deleted, app.forgotten, app.said, buttons()], [1, true, ['Dein Konto ist gelöscht.'], ['account-create', 'account-link']]);
+});
+
+test('an account MatGame could not delete stays signed in', async () => {
+    const app = game({ account: { name: 'Fuchs', isGuest: false }, deleteAccount: async () => { throw new Error('Der Server antwortet nicht.'); } });
+    element('account-delete').onclick();
+    element('account-erase').onclick();
+    await app.last;
+    assert.deepEqual([app.forgotten, app.said.length, buttons()], [undefined, 1, ['account-erase', 'account-cancel']]);
 });
 
 test('after the sign-in the menu opens and says who flies', async () => {

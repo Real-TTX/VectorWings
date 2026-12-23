@@ -2,7 +2,7 @@
 import { OUTDATED, WORKING } from '../words.js';
 
 /** What comes and goes on the screen (ids in index.html). */
-export const PARTS = ['guest', 'login', 'link', 'server-form', 'account-form', 'account-create', 'account-link', 'account-confirm', 'account-logout',
+export const PARTS = ['guest', 'login', 'link', 'server-form', 'account-form', 'account-create', 'account-link', 'account-confirm', 'account-logout', 'account-delete', 'account-erase',
     'reconnect', 'account-cancel'];
 
 const GUEST = 'Als Gast fliegst du sofort los. ';
@@ -13,7 +13,7 @@ const ACCOUNT = 'Mit einem MatGame-Konto bleiben Fortschritt und Medaillen auf a
  *   app, fixed : an app, and the one that plays against one server only (its screen is KONTO)
  *   connection : 'connecting' | 'online' | 'lost' (it broke, the game tries again) | 'offline' | 'outdated' (offline, MatGame wants a newer app)
  *   account    : the signed-in account { name, isGuest } or null;  guests: MatGame takes guests
- *   step       : what the pilot has begun: 'ask' (sign in although the progress of the guest stays behind), 'create' (a new account) or null
+ *   step       : what the pilot has begun: 'ask' (sign in although the progress of the guest stays behind), 'create' (a new account), 'delete' (the account) or null
  *   waiting    : the sign-in in the browser runs;  code: its code
  *   working    : MatGame makes the account or signs out: no button until it has answered
  *   problem    : why MatGame did not take the new account
@@ -38,7 +38,10 @@ export function accountView({ app = false, fixed = false, connection, account = 
     if (connection === 'outdated') return view([], OUTDATED + ' Bis dahin fliegst du offline. Dieser Fortschritt bleibt auf diesem Gerät.');
     if (!online) return view(['reconnect'], 'Keine Verbindung zu MatGame. Du fliegst offline mit der Crew. Dieser Fortschritt bleibt auf diesem Gerät.');
     if (!account) return guests ? view(['guest', 'account-link'], GUEST + ACCOUNT) : view(['account-link'], ACCOUNT);
-    if (!account.isGuest) return view(['account-logout'], `Angemeldet als ${account.name}. Fortschritt und Medaillen liegen in deinem MatGame-Konto.`);
+    if (!account.isGuest && step === 'delete') {
+        return view(['account-erase', 'account-cancel'], 'Fortschritt und Medaillen in allen Spielen von MatGame gehen verloren. Das lässt sich nicht zurücknehmen.', `Konto ${account.name} löschen?`);
+    }
+    if (!account.isGuest) return view(['account-logout', 'account-delete'], `Angemeldet als ${account.name}. Fortschritt und Medaillen liegen in deinem MatGame-Konto.`);
     return view(['account-create', 'account-link'], 'Du fliegst als Gast. Leg ein Konto an, dann bleiben Fortschritt und Medaillen auf allen Geräten.');
 }
 

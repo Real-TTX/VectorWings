@@ -38,12 +38,20 @@ test('KONTO: while MatGame makes the account or signs out there is nothing to ta
     assert.deepEqual(konto({ account: null, connection: 'connecting', working: true }).hint, 'Moment …');
 });
 
-test('KONTO: a signed-in pilot can only sign out, whatever was begun before', () => {
+test('KONTO: a signed-in pilot can sign out or delete the account, whatever was begun before', () => {
     for (const step of [null, 'ask', 'create']) {
         const view = konto({ account: pilot, step });
-        assert.deepEqual(view.parts, ['account-logout']);
+        assert.deepEqual(view.parts, ['account-logout', 'account-delete']);
         assert.match(view.hint, /^Angemeldet als Fuchs\./);
     }
+});
+
+test('KONTO: deleting the account asks first and says what is lost', () => {
+    const view = konto({ account: pilot, step: 'delete' });
+    assert.deepEqual([view.lead, view.parts], ['Konto Fuchs löschen?', ['account-erase', 'account-cancel']]);
+    assert.match(view.hint, /in allen Spielen von MatGame gehen verloren/);
+    // only MatGame can delete it
+    assert.deepEqual(konto({ account: pilot, step: 'delete', connection: 'lost' }).parts, ['reconnect']);
 });
 
 test('KONTO: every state of the connection says what happens', () => {

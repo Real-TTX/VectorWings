@@ -18,6 +18,8 @@ export class PilotScreen {
         $('account-confirm').onclick = $('link').onclick = () => this.link();
         $('account-cancel').onclick = () => this.cancel();
         $('account-logout').onclick = () => app.task(() => this.logout());
+        $('account-delete').onclick = () => this.begin('delete');
+        $('account-erase').onclick = () => app.task(() => this.erase());
         $('reconnect').onclick = () => app.attempt(() => this.reconnect());
         $('login').onclick = () => { location.href = '/Account/Login?returnUrl=%2Fvectorwings%2F'; };
         $('offline').onclick = () => app.task(async () => { await servers.select(null); await this.arrive(); });
@@ -125,6 +127,18 @@ export class PilotScreen {
             await app.change();
         });
         app.notice(app.transport?.mode === 'online' ? 'Abgemeldet. Du fliegst wieder als Gast.' : 'Abgemeldet.');
+    }
+
+    /** The account is gone for good, and the pilot flies on as a new guest. */
+    async erase() {
+        const { app } = this;
+        await this.wait(async () => {
+            await app.session.deleteAccount();
+            this.step = null;
+            app.forgetPilot();
+            await app.change();
+        });
+        app.notice('Dein Konto ist gelöscht.');
     }
 
     /** Somebody else flies now, or on another server. The menu opens unless the pilot went on by himself, or KONTO has to say that only an update helps. */

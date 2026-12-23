@@ -37,7 +37,7 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
   `MATGAME_ONLINE=1` also a guest on the real master in a Kernjagd – it makes a guest account there).
   The iOS app plays against one master (Info.plist `MatGameFixedServer`, app.info `fixedServer`, https://games.matcloud.info): no server choice, `boot()` signs in as
   a guest with the pilot's call sign, and the menu entry SERVER becomes KONTO (`ui/account.js`): the guest gets an account and keeps its progress, or signs in with
-  another one after a question, because its progress stays behind; ABMELDEN goes back to a guest. A master forgets a device after half a year without a start: when an account
+  another one after a question, because its progress stays behind; ABMELDEN goes back to a guest, KONTO LÖSCHEN deletes the account on the master after a question (Apple asks for it). A master forgets a device after half a year without a start: when an account
   flew here before (`vectorwings.account`), the app says that it flies as a guest now (`forgotten`). Without the master, or when it does not answer in 15 seconds, the app
   flies offline; it looks for the master again by itself in the menus (`look()`: the network or the pilot is back) and says so. When MatGame wants a newer app (426 from
   the game or its hub, a newer platform protocol) it flies offline too, and a notice and KONTO say that only an update helps (connection `outdated`). A side that knows
