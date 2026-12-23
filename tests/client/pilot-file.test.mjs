@@ -79,6 +79,16 @@ test('a file that waits belongs to its account: the next one who signs in keeps 
     assert.equal(new PilotFile(store).unsent, false);
 });
 
+test('the first account of a MatGame is an account like every other', async () => {
+    const store = storage(), file = new PilotFile(store);
+    file.flies({ id: 1 });
+    file.set(mira);
+    await file.send(side('online', refuses));
+    const other = new PilotFile(store);
+    other.flies({ id: 2 });
+    assert.equal(other.unsent, false, 'the file of account 1 does not go to account 2');
+});
+
 test('a file changed before MatGame said who flies goes to whoever that is', async () => {
     const store = storage(), file = new PilotFile(store);
     file.set(mira);

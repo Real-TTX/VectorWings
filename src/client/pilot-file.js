@@ -1,7 +1,7 @@
 // The pilot file (callsign, avatar, ship) on this device. MatGame has the one that counts, except for what the pilot changed here and MatGame has not got yet.
 
-/** The mark of a file that was changed before MatGame said who flies: it goes to whoever that is. */
-const UNKNOWN = '1';
+/** The mark of a file that was changed before MatGame said who flies: it goes to whoever that is. No id of an account (they count from 1). */
+const UNKNOWN = '?';
 
 export class PilotFile {
     /** `store`: the localStorage of the page. */
