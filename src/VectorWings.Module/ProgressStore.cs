@@ -134,13 +134,8 @@ public sealed class ProgressStore(NpgsqlDataSource database)
         await writes.WaitAsync(ct);
         try
         {
-            await using var command = database.CreateCommand("""
-                DELETE FROM vectorwings."PilotResult" WHERE "AccountId" = $1;
-                UPDATE vectorwings."Pilot" SET "Granted" = '{}', "UpdateDate" = now(), "UpdateUserId" = $2 WHERE "Id" = $1;
-                """);
-            command.Parameters.AddWithValue(accountId);
-            command.Parameters.AddWithValue(actor);
-            await command.ExecuteNonQueryAsync(ct);
+            await ExecuteAsync("""DELETE FROM vectorwings."PilotResult" WHERE "AccountId" = $1""", ct, accountId);
+            await ExecuteAsync("""UPDATE vectorwings."Pilot" SET "Granted" = '{}', "UpdateDate" = now(), "UpdateUserId" = $2 WHERE "Id" = $1""", ct, accountId, actor);
         }
         finally { writes.Release(); }
     }
@@ -151,14 +146,22 @@ public sealed class ProgressStore(NpgsqlDataSource database)
         try
         {
             deleted.Add(accountId);
-            await using var command = database.CreateCommand("""
-                DELETE FROM vectorwings."PilotResult" WHERE "AccountId" = $1;
-                DELETE FROM vectorwings."Pilot" WHERE "Id" = $1;
-                """);
-            command.Parameters.AddWithValue(accountId);
-            await command.ExecuteNonQueryAsync(ct);
+            await ExecuteAsync("""DELETE FROM vectorwings."PilotResult" WHERE "AccountId" = $1""", ct, accountId);
+            await ExecuteAsync("""DELETE FROM vectorwings."Pilot" WHERE "Id" = $1""", ct, accountId);
         }
         finally { writes.Release(); }
+    }
+
+    /// <summary>One statement: with parameters PostgreSQL refuses a text that holds two of them.</summary>
+    private async Task ExecuteAsync(string sql, CancellationToken ct, params long[] values)
+    {
+        await using var command = database.CreateCommand(sql);
+        foreach (var value in values)
+        {
+            command.Parameters.AddWithValue(value);
+        }
+
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<Progress> ProfileAsync(long accountId, CancellationToken ct)

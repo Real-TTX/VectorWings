@@ -113,7 +113,8 @@
 }
 .bombs { color: #adc6e1; font-size: .91em }
 #hud-bombs { color: #ffb250; letter-spacing: .11em; font-size: 1.17em }
-.voice { display: none; gap: .09em; align-items: center; height: 1em }
+/* over the corner of the portrait: beside the name they would cut it off while the pilot speaks */
+.voice { display: none; gap: .09em; align-items: center; height: 1em; position: absolute; right: calc(100% + .55em); top: 0 }
 .transmitting .voice { display: flex }
 .transmitting .crew-bezel { background: #9af9ff }
 .voice i { width: .15em; height: .7em; background: #81faff; animation: voice .24s ease-in-out infinite alternate }
