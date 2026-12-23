@@ -143,13 +143,24 @@ final class FlightTests: GameTestCase {
         button("‹ ZURÜCK").tap()
         wait(2)
         button("KERNJAGD").tap()
-        wait(4)
-        shot("online-lobby")
-        dump("online-lobby")
-        let start = button("STARTEN")
-        XCTAssertTrue(start.isHittable, "STARTEN is off the screen in the lobby")
-        start.tap()
-        wait(12)
+        // alone there is no lobby: the arena starts at once
+        let pause = button("Pause")
+        XCTAssertTrue(pause.waitForExistence(timeout: 20), "the arena does not start")
+        XCTAssertFalse(app.webViews.buttons["STARTEN"].exists, "a lobby for a pilot alone")
+        wait(3)
         shot("online-arena")
+        // alone the pause stops the flight on the master too
+        pause.tap()
+        wait(1)
+        let before = clock()
+        wait(4)
+        shot("online-pause")
+        XCTAssertNotNil(before)
+        XCTAssertEqual(before, clock(), "the clock runs in the pause")
+    }
+
+    /// The time left in the arena as the head-up display shows it.
+    private func clock() -> String? {
+        app.webViews.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]:[0-9]{2}")).firstMatch.label
     }
 }
