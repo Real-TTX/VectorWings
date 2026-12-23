@@ -26,6 +26,8 @@ public sealed class FlightHub(RoomRegistry rooms, ProgressStore store) : Hub
         Lobby(() => rooms.Join(Account, Context.ConnectionId, code, PilotProfile.Clean(callsign, avatar, ship, Account.Name)));
     public Task<SeatInfo> Ship(int ship) => Lobby(() => rooms.Ship(Context.ConnectionId, ship));
     public Task<SeatInfo> Start() => Lobby(() => rooms.Start(Context.ConnectionId), started: true);
+    /// <summary>The pause menu. True when the match stands still: only for a pilot alone with the crew, for a squadron it goes on.</summary>
+    public bool Pause(bool on) => rooms.Pause(Context.ConnectionId, on);
     public void Report(Report? report) => rooms.Report(Context.ConnectionId, report);
 
     public Task Leave() => Notify(rooms.Leave(Context.ConnectionId));

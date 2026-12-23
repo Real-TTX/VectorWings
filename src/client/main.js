@@ -57,7 +57,7 @@ class App {
         const quality = params.get('quality') ?? localStorage.getItem('vectorwings.quality') ?? 'auto';
         this.stage = new Stage($('flight'), { quality });
         this.fx = new Effects(this.stage);
-        this.hud = new Hud();
+        this.hud = new Hud((speaker, text, mood) => this.audio.speak(speaker, text, { mood }));
         this.flightMenu = new FlightMenu();
         this.input = new Input();
         this.audio = new Audio();
@@ -381,6 +381,7 @@ class App {
         if (this.screen !== screen && ['hangar', 'profile'].includes(this.screen)) this.keepShip();
         this.screen = screen;
         document.body.dataset.screen = screen;
+        this.audio.music(screen === 'map' || screen === 'films' ? 'chart' : 'menu');
         for (const section of document.querySelectorAll('.screen')) section.hidden = section.id !== 'screen-' + screen;
         this.sayLost();
         if (screen === 'profile') this.openProfile();
@@ -472,6 +473,7 @@ class App {
             if (!target) return;
             const go = target.dataset.go;
             if (go === 'campaign') {
+                this.inviting = !!target.closest('#screen-multi');
                 this.mode = 'Campaign';
                 this.mission = this.nextChapter();
                 if (!this.cleared.size && !this.introShown) {
@@ -479,7 +481,7 @@ class App {
                     this.playFilm(0, () => this.go('map'));
                 } else this.go('map');
             }
-            else if (go === 'Battle' || go === 'Timed') void this.task(() => this.create(go));
+            else if (go === 'Battle' || go === 'Timed') { this.inviting = !!target.closest('#screen-multi'); void this.task(() => this.create(go)); }
             else if (go === 'multi') {
                 if (this.transport?.mode === 'offline') this.notice(this.whyAlone);
                 else { this.go('multi'); void this.loadRooms(); }
@@ -572,11 +574,14 @@ class App {
         $('set-sound').onchange = e => { this.audio.unlock(); this.audio.muted = !e.target.checked; this.audio.updateVolume(); };
         $('set-volume').value = String(Math.round(this.audio.volume * 100));
         $('set-music').value = String(Math.round(this.audio.musicVolume * 100));
+        $('set-voice').value = String(Math.round(this.audio.voiceVolume * 100));
         $('set-invert').checked = this.input.invertY;
         $('set-cockpit').checked = localStorage.getItem('vectorwings.camera') === 'cockpit';
         $('set-quality').value = localStorage.getItem('vectorwings.quality') ?? 'auto';
         $('set-volume').oninput = e => { this.audio.unlock(); this.audio.volume = e.target.value / 100; this.audio.updateVolume(); this.audio.play('laser'); };
         $('set-music').oninput = e => { this.audio.unlock(); this.audio.musicVolume = e.target.value / 100; this.audio.updateVolume(); };
+        $('set-voice').oninput = e => { this.audio.unlock(); this.audio.voiceVolume = e.target.value / 100; this.audio.updateVolume(); };
+        $('set-voice').onchange = () => this.audio.speak(avatarOf(this.pilot()), 'Funk steht!');
         $('set-invert').onchange = e => this.input.setInvert(e.target.checked);
         $('set-cockpit').onchange = e => localStorage.setItem('vectorwings.camera', e.target.checked ? 'cockpit' : 'chase');
         const mouse = matchMedia('(any-pointer: fine)'), offerMouse = () => { $('mouse-option').hidden = !mouse.matches; };
@@ -674,7 +679,7 @@ class App {
         $('mission-state').textContent = !open ? 'Gesperrt' : this.cleared.has(index) ? 'Geschafft' : '';
         $('mission-best').textContent = this.progress?.best?.[index]?.toLocaleString('de-DE') || '–';
         $('mission-medal').textContent = (this.progress?.medals ?? []).includes(index) ? 'ERFLOGEN' : `AB ${m.medal} TREFFERN`;
-        $('create').textContent = !open ? 'ZU KAPITEL ' + (next + 1) : this.transport && this.transport.mode !== 'offline' ? 'LOBBY ÖFFNEN' : 'STARTEN';
+        $('create').textContent = !open ? 'ZU KAPITEL ' + (next + 1) : this.inviting ? 'LOBBY ÖFFNEN' : 'STARTEN';
         $('bots-label').hidden = !open || this.transport?.mode === 'offline';
         this.prompts();
     }
@@ -682,23 +687,35 @@ class App {
     /** Alone with the crew: the room is on this device. */
     get alone() { return !!this.room || this.transport?.mode === 'offline'; }
 
-    /** The flight stands still behind the pause menu. Online it never does: the room goes on for everybody. */
-    get held() { return !!this.game && this.alone && !$('pause').hidden; }
+    /** The flight stands still behind the pause menu, online only while nobody else is in the room (the hub said so: `stopped`). */
+    get held() { return !!this.game && !$('pause').hidden && (this.alone || (this.stopped && this.state?.humans === 1)); }
 
     pause(on) {
         if (!this.game || on === !$('pause').hidden || (on && this.game.finished)) return;
+        const code = this.state?.code;
+        this.stopped = false;
         $('pause-hint').textContent = pauseText(this.alone);
         $('pause').hidden = !on;
         this.input.enabled = !on;
         this.input.reset();
         this.nav.enabled = on;
         if (on) this.nav.screen($('pause'), { back: () => this.pause(false) });
-        if (!this.alone) return;
+        if (on) { this.audio.engine(null); this.audio.hush(); }
+        if (!this.alone) {
+            // a MatGame that does not know the call yet lets the room go on
+            void this.transport?.invoke('Pause', on).then(stopped => {
+                if (!on || $('pause').hidden || this.state?.code !== code) return;
+                this.stopped = stopped === true;
+                $('pause-hint').textContent = pauseText(this.stopped);
+            }, () => {});
+            if (!on && this.game) this.game.serverAt = performance.now();
+            return;
+        }
         if (this.room) this.room.pause(on);
         else this.transport.send('Pause', on);
-        if (on) this.audio.engine(null);
+        if (on) return;
         // the game counts from the last frame of the room, which may be long ago
-        else this.game.serverAt = performance.now();
+        this.game.serverAt = performance.now();
     }
 
     // ─── Connection ─────────────────────────────────────────────────────────────────
@@ -966,6 +983,7 @@ class App {
         if (this.screen === 'multi') this.nav.screen($('screen-multi'), this.nav.handlers, this.nav.current?.isConnected ? this.nav.current : null);
     }
 
+    /** Opens a match. Whoever is alone flies at once; only a squadron of friends (`inviting`, from MULTIPLAYER) meets in the lobby first. */
     async create(mode) {
         this.audio.unlock();
         this.mode = mode;
@@ -977,7 +995,7 @@ class App {
             this.preview(mode, this.mission, mode !== 'Campaign' || $('bots').checked);
             return;
         }
-        const { mission, screen } = this;
+        const { mission, screen, inviting } = this;
         const transport = await this.ready();
         // meanwhile the pilot went on, or the progress that came with the connection moved the chart to another chapter
         if (this.screen !== screen || (mode === 'Campaign' && this.mission !== mission)) return;
@@ -985,8 +1003,11 @@ class App {
         const p = this.pilot(), crew = $('bots').checked || transport.mode === 'offline' || mode !== 'Campaign';
         const seat = await transport.invoke('Create', mode, this.mission, crew, this.ship, avatarOf(p), p.callsign);
         this.opened = { code: seat.frame.code, crew };
-        this.showSeat(seat);
-        if (transport.mode === 'offline') this.showSeat(await transport.invoke('Start'));
+        if (inviting && transport.mode !== 'offline') { this.showSeat(seat); return; }
+        // the lobby stays unseen, but its code tells which frames belong to this flight
+        this.state = seat.frame;
+        this.slot = seat.slot;
+        this.showSeat(await transport.invoke('Start'));
     }
 
     /** `stays`: whether the pilot still wants the seat when MatGame answers. After a gap that can take a while, and he may have left the match meanwhile. */

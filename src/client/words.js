@@ -34,7 +34,7 @@ export const ONLY_ONLINE = 'Multiplayer braucht eine Verbindung zu MatGame.';
 export const ROOMS = {
     loading: 'Lade Partien …',
     failed: 'Die Partien konnten nicht geladen werden.',
-    none: 'Gerade fliegt niemand. Eröffne im Menü unter KAMPAGNE oder KERNJAGD selbst eine Staffel.',
+    none: 'Gerade fliegt niemand. Eröffne selbst eine Staffel.',
 };
 const FAILED = 'Das hat nicht geklappt. Versuch es gleich noch einmal.';
 

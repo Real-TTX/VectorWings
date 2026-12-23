@@ -193,14 +193,16 @@ final class AccountTests: GameTestCase {
         shot("connection-back")
     }
 
-    /// Online a lobby comes before the flight. Whoever leaves it does not wait for a network that has gone quiet. And when the connection breaks in the air the
-    /// pilot reads it there, before the flight ends and he goes on offline.
+    /// Whoever is alone flies at once. A squadron of friends comes from MULTIPLAYER and meets in the lobby first, and whoever leaves it does not wait for a network that
+    /// has gone quiet. When the connection breaks in the air the pilot reads it there, before the flight ends and he goes on offline.
     func testTheConnectionBreaksInTheAir() throws {
         try start()
-        button("KAMPAGNE").tap()
+        button("MULTIPLAYER").tap()
+        line("EIGENE STAFFEL")
+        shot("multiplayer")
+        app.webViews.buttons["KAMPAGNE"].firstMatch.tap()
         button("LOBBY ÖFFNEN")
         wait(2)
-        shot("map-online")
         button("LOBBY ÖFFNEN").tap()
         line("Teile den Raumcode mit deiner Staffel. Freie Plätze fliegt die Crew.")
         line("FREI · BRAKK")
@@ -213,10 +215,11 @@ final class AccountTests: GameTestCase {
         XCTAssertFalse(app.webViews.buttons["VERLASSEN"].exists, "the lobby stays behind the chart")
 
         master.fallSilent(false)
-        line("CREW FLIEGT MIT").tap()
-        button("LOBBY ÖFFNEN").tap()
-        line("Teile den Raumcode mit deiner Staffel. Freie Plätze bleiben leer.")
-        assertNoLine("FREI · BRAKK")
+        button("MENÜ").tap()
+        button("KAMPAGNE").tap()
+        button("STARTEN")
+        wait(2)
+        shot("map-online")
         button("STARTEN").tap()
         button("Pause")
         master.leave()

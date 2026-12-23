@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { expression, health, radioFrame } from '../../src/client/crew-hud.js';
+import { expression, health } from '../../src/client/crew-hud.js';
+import { jaw, phrase } from '../../src/client/audio/voice.js';
 import { AVATARS, nameOf } from '../../src/client/hud.js';
 
 test('shield warnings use each pilot’s maximum and clear stale HP while down', () => {
@@ -53,11 +54,10 @@ test('idle blinks are staggered and a radio transmission drives six speaking fra
         expression(t, slot, Infinity, 0, false, false, -1, 0, 0, 0) === 11));
     assert.ok(blinks.every(i => i !== -1));
     assert.equal(new Set(blinks).size, 4);
-    assert.equal(radioFrame(-.01, 3), -1);
-    assert.equal(radioFrame(3, 3), 0);
-    assert.equal(radioFrame(3.01, 3), -1);
+    const { syllables } = phrase('mira', 'Alle Mann: Abstand vom Sand! Das ist keine Übung, haltet euch am Leuchtring!');
+    assert.equal(jaw(syllables, -.01), 0);
     const poses = times.slice(0, 180).map(t =>
-        expression(t, 0, Infinity, 0, false, false, radioFrame(t, 3), 0, 0, 0));
+        expression(t, 0, Infinity, 0, false, false, Math.round(5 * jaw(syllables, t)), 0, 0, 0));
     assert.deepEqual(new Set(poses), new Set([18, 19, 20, 21, 22, 23]));
 });
 

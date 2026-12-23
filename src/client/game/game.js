@@ -15,6 +15,7 @@ import { Cockpit } from '../render/cockpit.js';
 import { Bot, FORMATION } from './bots.js';
 import { avatarOf, nameOf } from '../hud.js';
 import { cockpitHint } from '../words.js';
+import { Chatter, Watcher } from './chatter.js';
 import { INTRO, BOSS_INTRO, PHASE_BREAK, OUTRO, COUNTDOWN, BATTLE_TIME } from '../net/loopback.js';
 
 const BOLT_SPEED = 180, BOLT_LIFE = 1.05, SHOT_LIFE = 6, BOMB_SPEED = 90, BOMB_RADIUS = 24, ARENA_BOMB_RADIUS = 20;
@@ -90,13 +91,18 @@ export class Game {
         this.time0 = performance.now();
         if (this.world.prewarm) this.world.prewarm(this.anchor(this.t));
         else for (let i = 0; i < 40; i++) this.world.update(this.anchor(this.t) - 20);
+        const own = frame.pilots.find(p => p.slot === this.slot);
+        const crew = () => [...this.pilots.values()].filter(p => p.slot !== this.slot).map(p => ({ speaker: avatarOf(p.info, p.slot), alive: p.alive && !p.info.out }));
+        this.watcher = new Watcher(new Chatter(crew, nameOf(own, this.slot)), line => this.hud.comm(line.speaker, line.text, line.level, line.mood));
         this.applyFrame(frame);
         this.hud.show(true, this.mode);
         if (this.def && this.t < INTRO) {
             this.hud.card('KAPITEL ' + (this.def.id + 1), this.def.name.toUpperCase() + ' · ' + this.def.subtitle, 'mission', 4.5);
-            for (const [speaker, text] of this.def.intro) this.hud.comm(speaker, text);
+            for (const [speaker, text] of this.def.intro) this.hud.comm(speaker, text, 1, 'calm');
         }
-        this.audio.music(this.arena ? 'arena' : 'stage', key);
+        if (this.arena) this.audio.music(this.mode === 'Battle' ? 'battle' : 'timed');
+        else { this.audio.music('stage', key); this.audio.prepare(key); }
+        this.audio.mood({ heat: 0, danger: 0 });
     }
 
     emptyReport() { return { s: [], h: [], d: [], p: [], b: [], v: [] }; }
@@ -121,6 +127,7 @@ export class Game {
             }
             if (info.alive && p.alive && this.t >= p.invulnUntil &&
                 (info.shield < p.info.shield || info.cores < p.info.cores)) p.view.impact();
+            if (!this.arena && info.slot !== this.slot && this.phase === 'stage') this.watcher.wing(this.t, avatarOf(info, info.slot), info.shield, info.maxShield);
             p.info = info;
             const local = info.slot === this.slot || ((info.ai ?? info.bot) && this.driver);
             if (local && !p.sim) {
@@ -179,7 +186,7 @@ export class Game {
             const pose = this.level.pose(e, t, this.anchor(t)) ?? { s: this.anchor(t) + 60, x: e.x, y: e.y };
             this.drops.push({ id: DROP_BASE + id, kind: e.opt.drop, s: pose.s, x: pose.x, y: Math.max(4, pose.y) });
         }
-        void slot;
+        if (slot === this.slot && t !== null) this.watcher.kill(this.t);
     }
 
     onEvent(event) {
@@ -197,20 +204,22 @@ export class Game {
                     this.fx.explode(part.pos.clone(), 2.4, Vector3.ZeroReadOnly, '#444a56');
                     this.audio.play('explodeBig');
                     this.stage.shake = Math.max(this.stage.shake, 1.2);
-                    this.hud.comm(['brakk', 'sola', 'pip'][event.a[0] % 3], ['Treffer! Ein Teil ist weg!', 'Das hat gesessen!', 'Weiter so, er wird schwächer!'][event.a[0] % 3]);
+                    this.watcher.say('part', this.t);
                 }
                 break;
             }
             case 'phase':
                 this.audio.play('warning');
-                this.hud.comm('pip', this.phaseLine(event.a[0]), true);
+                this.hud.comm('pip', this.phaseLine(event.a[0]), 2, 'alarm');
+                // the last phase: the boss gets angry and his music with him
+                if (event.a[0] >= this.def.bossDef.phases.length - 1) this.audio.mood({ heat: 1, pull: 1.07 });
                 break;
             case 'bossdown':
                 this.bossDown();
                 break;
             case 'pop':
-                if (event.s === this.slot) { this.hud.damage(1); this.audio.play('pop'); this.stage.shake = Math.max(this.stage.shake, .8); }
-                if (event.a[0] === this.slot) { this.audio.play('kill'); const victim = this.pilots.get(event.s); if (victim?.cur) this.popupAt(this.worldOf(victim.cur), this.mode === 'Battle' ? 'KERN!' : 'TREFFER', '#7dffb0'); }
+                if (event.s === this.slot) { this.hud.damage(1); this.audio.play('pop'); this.stage.shake = Math.max(this.stage.shake, .8); if (this.mode === 'Battle') this.watcher.say('lost', this.t); }
+                if (event.a[0] === this.slot) { this.audio.play('kill'); const victim = this.pilots.get(event.s); if (victim?.cur) this.popupAt(this.worldOf(victim.cur), this.mode === 'Battle' ? 'KERN!' : 'TREFFER', '#7dffb0'); if (this.mode === 'Battle') this.watcher.say('core', this.t); }
                 break;
             default:
         }
@@ -239,10 +248,8 @@ export class Game {
         if (p.slot === this.slot) {
             this.stage.shake = 2;
             this.stage.flash = .4;
-            if (!this.arena && p.info.lives <= 1 && !p.info.bot) this.hud.comm('mira', 'Wir haben dich verloren! Halt durch, wir schaffen das!', true);
-        } else if (!this.arena && p.info.bot) {
-            this.hud.comm(avatarOf(p.info, p.slot), 'Ich bin getroffen! Muss zur Reparatur!', true);
-        }
+            if (!this.arena) this.watcher.say('down', this.t);
+        } else if (!this.arena) this.watcher.say('wingDown', this.t, avatarOf(p.info, p.slot));
     }
 
     pilotRespawn(p) {
@@ -255,6 +262,9 @@ export class Game {
             } else p.sim.reset([0, -10, 10, 0][p.slot % 4], [10, 9, 8, 16][p.slot % 4], p.slot === this.slot ? 0 : 5);
         }
         if (p.slot === this.slot) this.audio.play('respawn');
+        if (this.arena) return;
+        if (p.slot !== this.slot) this.watcher.say('wingBack', this.t, avatarOf(p.info, p.slot));
+        else this.watcher.say(p.info.lives <= 1 ? 'last' : 'back', this.t);
     }
 
     // ─── Main loop ──────────────────────────────────────────────────────────────────
@@ -289,6 +299,7 @@ export class Game {
         this.updateBombs(dt, t, sRail);
         this.updatePickups(t, sRail);
         if (!this.arena) this.radio(t);
+        this.score(t, own);
         this.convoy?.update(t, sRail, this.frame.boss?.down ?? -1);
         this.updateCamera(dt, t, sRail, own);
         this.world.update(this.arena ? 0 : this.cam.eye.z, t);
@@ -314,16 +325,18 @@ export class Game {
             this.hud.letterbox(true);
             this.hud.card('WARNUNG', 'Großes Ziel nähert sich', 'warning', 2.6);
             this.audio.play('alarm');
-            this.audio.music('boss', this.def.key);
+            this.audio.music('warning');
             setTimeout(() => !this.disposed && this.hud.card(this.def.boss.toUpperCase(), 'Boss · ' + this.def.name, 'boss', 3.2), 2900);
             this.shots.length = 0;
             this.enemyViews.hideAll();
-        } else if (phase === 'boss' && previous === 'bossIntro') {
-            this.hud.letterbox(false);
-            this.hud.comm('mira', 'Alle Staffeln: Angriff! Zielt auf die leuchtenden Teile!', true);
+        } else if (phase === 'boss') {
+            // also for a pilot who joins in the middle of it
+            this.audio.music('boss', this.def.key);
+            this.audio.mood({ heat: 0, danger: 0 });
+            if (previous === 'bossIntro') { this.hud.letterbox(false); this.watcher.say('attack', this.t); }
         } else if (phase === 'stage' && previous === 'intro') {
-            this.hud.comm('mira', 'Waffen frei!');
-            if (!localStorage.getItem('vectorwings.cockpitHint')) { localStorage.setItem('vectorwings.cockpitHint', '1'); this.hud.comm('pip', cockpitHint(this.app.nav?.lastDevice)); }
+            this.hud.comm(this.crewVoice('mira'), 'Waffen frei!', 1, 'glad');
+            if (!localStorage.getItem('vectorwings.cockpitHint')) { localStorage.setItem('vectorwings.cockpitHint', '1'); this.hud.comm(this.crewVoice('pip'), cockpitHint(this.app.nav?.lastDevice)); }
         } else if (phase === 'countdown') {
             if (this.mode === 'Battle') this.hud.card('KERNJAGD', 'Drei Kerne. Wer zuletzt fliegt, gewinnt.', 'mission', 3);
             else this.hud.card('TREFFER AUF ZEIT', 'Drei Minuten. Jeder Treffer zählt.', 'mission', 3);
@@ -331,6 +344,12 @@ export class Game {
             this.hud.card('LOS!', '', 'count', 1);
             this.audio.play('go');
         }
+    }
+
+    /** Whoever the story wants to hear, unless it is the player himself: then the next one of the squadron says it. */
+    crewVoice(speaker) {
+        const own = this.pilots.get(this.slot);
+        return own && avatarOf(own.info, this.slot) === speaker ? ['brakk', 'sola', 'pip', 'mira'].find(key => key !== speaker) : speaker;
     }
 
     toggleCamera() {
@@ -363,6 +382,11 @@ export class Game {
                 p.cur = sim.state(p.info.laser);
                 if (p.slot === this.slot && actions.rolled) this.audio.play('roll');
                 if (p.slot === this.slot && actions.looped) this.audio.play('loop');
+                if (p.slot === this.slot) {
+                    const gear = sim.boosting ? 1 : sim.braking ? -1 : 0;
+                    if (gear && gear !== this.gear) this.audio.play(gear > 0 ? 'boost' : 'brake', .7);
+                    this.gear = gear;
+                }
                 if (p.alive && canControl) this.collidePilot(p, t, sRail, dt);
                 this.report.s.push([p.slot, ...p.cur]);
             } else {
@@ -457,9 +481,11 @@ export class Game {
                 this.launchBomb(p.slot, a, true);
             } else if (own) this.audio.play('empty');
         }
+        const lockedOn = own && this.lockTarget;
         if (own && sim.charged && !this.arena) this.lockTarget = this.findLock(sim, sRail);
         else if (own && sim.charged && this.arena) this.lockTarget = this.findArenaLock(sim);
         else if (own) this.lockTarget = null;
+        if (own && this.lockTarget && !lockedOn) this.audio.play('lock');
         if (own && sim.charging && !p.wasCharging) this.audio.play('charge');
         if (own && sim.charged && !p.wasCharged) this.audio.play('charged');
         p.wasCharging = sim.charging;
@@ -626,6 +652,10 @@ export class Game {
             this.hud.damage(amount / 15);
             this.stage.shake = Math.max(this.stage.shake, .5 + amount / 20);
             this.audio.play(kind === 'scrape' ? 'scrape' : 'damage');
+            if (!this.arena) {
+                const left = p.info.shield - amount;
+                if (left > 0) this.watcher.say(left < p.info.maxShield * .28 ? 'critical' : kind === 'scrape' ? 'scrape' : 'hit', this.t);
+            }
         }
     }
 
@@ -690,6 +720,9 @@ export class Game {
         for (const spread of spreads) this.spawnShot(origin, aim, target, speed, spread, 0);
     }
 
+    /** Where something is heard: -1 left to 1 right of the own ship. */
+    side(x) { return (x - (this.pilots.get(this.slot)?.cur?.[0] ?? 0)) / 26; }
+
     spawnShot(origin, aim, target, speed, spreadX = 0, spreadY = 0, kind = 'orb') {
         let dd = aim.d - origin.d, dx = aim.x - origin.x, dy = aim.y - origin.y;
         const length = Math.hypot(dd, dx, dy) || 1;
@@ -697,7 +730,7 @@ export class Game {
         dx += spreadX; dy += spreadY;
         const l2 = Math.hypot(dd, dx, dy) || 1;
         this.shots.push({ d: origin.d, x: origin.x, y: origin.y, vd: dd / l2 * speed, vx: dx / l2 * speed, vy: dy / l2 * speed, life: SHOT_LIFE, target, kind });
-        if (origin.d < 120) this.audio.play('enemy', .5);
+        if (origin.d < 120) this.audio.play('enemy', .5, this.side(origin.x));
     }
 
     explodeEnemy(e, pose, mine) {
@@ -705,7 +738,7 @@ export class Game {
         const size = { bomber: 2.4, carrier: 2.6, walker: 1.8, tank: 1.6, turret: 1.6, rock: 1.4 }[e.kind] ?? 1;
         const velocity = e.pattern.world ? Vector3.Zero() : new Vector3(0, 0, this.rail.speed);
         this.fx.explode(position, size, velocity, e.kind === 'rock' ? '#8a7f76' : '#4a4f5c');
-        this.audio.play(size > 1.5 ? 'explodeBig' : 'explode', Math.max(.3, 1 - Math.max(0, pose.d) / 260));
+        this.audio.play(size > 1.5 ? 'explodeBig' : 'explode', Math.max(.3, 1 - Math.max(0, pose.d) / 260), this.side(pose.x));
         this.enemyViews.hide(e.id);
         if (mine) {
             const screen = this.stage.project(position);
@@ -804,7 +837,8 @@ export class Game {
     bossDown() {
         this.hud.comms.length = 0;
         const [speaker, line] = this.def.victory;
-        this.hud.comm(speaker, line, true);
+        this.hud.comm(speaker, line, 2, 'glad');
+        this.audio.mood({ heat: 0, danger: 0 });
         this.audio.music('clear', this.def.key);
         setTimeout(() => !this.disposed && this.hud.card('MISSION ERFÜLLT', this.def.name, 'clear', 4.5), 4200);
         setTimeout(() => !this.disposed && this.hud.letterbox(true), 3600);
@@ -875,7 +909,7 @@ export class Game {
                     if (rolling) {
                         this.bolts.push({ d: s.d, x: s.x, y: s.y, vd: -s.vd * 2.4, vx: -s.vx * 2.4, vy: -s.vy * 2.4, life: 1.6, owner: p.slot, local: true, dmg: 2, color: '#ffe36a', width: 1.4 });
                         this.fx.burst(position, 10, '#fff3b0', 20);
-                        if (p.slot === this.slot) this.audio.play('reflect');
+                        if (p.slot === this.slot) { this.audio.play('reflect'); this.watcher.say('reflect', this.t); }
                     } else if (!(t < p.invulnUntil || p.info.invuln)) {
                         this.damagePilot(p, 10, position);
                     }
@@ -1135,6 +1169,8 @@ export class Game {
         if (kills > 1 && b.slot === this.slot) {
             const screen = this.stage.project(position);
             if (screen.visible) this.hud.popup(screen.x, screen.y - 40, '+' + kills + ' TREFFER', '#ffd34a');
+            this.audio.play('combo', .8);
+            this.watcher.blast(this.t);
         }
     }
 
@@ -1161,6 +1197,7 @@ export class Game {
                     this.fx.burst(position, 16, kind === 'gold' ? '#ffd34a' : '#e9f1ff', 18);
                     if (p.slot === this.slot) {
                         this.audio.play(kind === 'ring' || kind === 'gold' || kind === 'gate' ? 'ring' : 'pickup');
+                        if (!this.arena) this.watcher.say({ bomb: 'bomb', laser: 'laser' }[kind] ?? 'shield', this.t);
                         const screen = this.stage.project(position);
                         const label = { ring: 'SCHILD +30', gold: 'GOLDRING', bomb: 'BOMBE +1', laser: 'LASER ↑', gate: 'SCHILD +50' }[kind];
                         if (screen.visible) this.hud.popup(screen.x, screen.y, label, '#bfe9ff');
@@ -1188,7 +1225,28 @@ export class Game {
 
     radio(t) {
         for (const [time, speaker, text] of this.def.radio) {
-            if (t >= time && t < time + 4 && !this.radioDone.has(time)) { this.radioDone.add(time); this.hud.comm(speaker, text); }
+            if (t >= time && t < time + 4 && !this.radioDone.has(time)) { this.radioDone.add(time); this.hud.comm(speaker, text, 1, text.includes('!') ? 'alarm' : 'calm'); }
+        }
+    }
+
+    /** The music follows the flight: how many enemies are around and how the own shield is doing. The low shield also beeps. */
+    score(t, own) {
+        const { info } = own ?? {}, flying = own?.alive && this.controllable();
+        const low = flying && this.mode !== 'Battle' && info.shield < info.maxShield * .28;
+        if (low && t > (this.beep ?? 0)) { this.beep = t + 1.3; this.audio.play('low', .8); }
+        if (t < (this.scored ?? 0)) return;
+        this.scored = t + .25;
+        const last = this.boss && this.frame.boss?.phase >= this.def.bossDef.phases.length - 1;
+        const near = this.arena ? [...this.pilots.values()].filter(p => p !== own && p.alive && p.cur && own?.cur && Math.hypot(p.cur[0] - own.cur[0], p.cur[2] - own.cur[2]) < 90).length * 2
+            : this.activeEnemies.filter(e => e.d < 150).length;
+        const heat = this.phase === 'boss' ? (last ? 1 : .35) : Math.min(1, Math.max(0, near - 2) / 4);
+        this.hot = (this.hot ?? 0) + (heat - (this.hot ?? 0)) * (heat > (this.hot ?? 0) ? .3 : .08);
+        this.audio.mood({ heat: flying ? this.hot : 0, danger: low ? 1 : 0 });
+        if (this.arena || !flying) return;
+        if (this.phase === 'stage') this.watcher.watch(t, this.activeEnemies.filter(e => e.d > 12 && e.d < 130).length);
+        else if (this.phase === 'boss' && this.frame.boss) {
+            const { hp, max } = this.frame.boss, sum = list => list.reduce((a, b) => a + b, 0);
+            this.watcher.boss(t, sum(hp) / sum(max));
         }
     }
 
@@ -1383,6 +1441,8 @@ export class Game {
 
     finish(frame) {
         this.finished = true;
+        this.audio.mood({ heat: 0, danger: 0 });
+        if (!this.arena && frame.success === false) this.audio.music('failed');
         this.input.enabled = false;
         this.app.finished?.(frame, this);
     }

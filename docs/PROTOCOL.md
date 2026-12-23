@@ -22,6 +22,9 @@ Eine ältere App bekommt von API und Hub `426`: Sie fliegt offline und sagt, das
 | `Start` | – | `SeatInfo` (nur der Staffelführer = kleinster verbundener Slot) |
 | `Report` | `Report` | – (ohne Antwort, ~20×/s) |
 | `Leave` | – | – |
+| `Pause` | `an: bool` | `bool`: steht die Partie jetzt? Nur für einen Piloten allein mit der Crew. In einer Staffel läuft sie weiter (`false`), und wer beitritt, setzt sie fort. Ältere Hubs kennen den Aufruf nicht, dann läuft sie auch weiter |
+
+Wer allein fliegt, sieht keine Lobby: Der Client ruft `Create` und gleich danach `Start` auf. In die Lobby führt nur MULTIPLAYER → EIGENE STAFFEL.
 
 Der Server schickt `Frame` (`SeatInfo`) 20×/s an alle Piloten laufender Partien und sofort an die Lobby, wenn sich dort etwas ändert.
 
@@ -70,8 +73,7 @@ Flags: `1` Feuer · `2` Boost · `4` Bremse · `8` Fassrolle · `16` Looping/Wen
 
 `VectorWings.Local` hostet denselben `Room` (Gast + Crew als Bots) und speichert `flight-progress.json` (`matches, cleared, bestScore, best: [[mission, score]], medals`).
 
-Nur hier gibt es `Pause` (`an: bool`, ohne Antwort): Das Pausenmenü hält den Raum an, bis es sich schließt oder der Pilot die Partie verlässt. Der Hub kennt den Aufruf nicht,
-online läuft die Partie für alle weiter.
+`Pause` hält den Raum hier immer an, bis sich das Pausenmenü schließt oder der Pilot die Partie verlässt.
 
 In der iOS-App gibt es kein C#: Dort antwortet `src/client/net/local.js` (`VectorWingsPageLocal`) im Browser-Teil mit denselben Formen. Der Raum ist der `LoopbackRoom`, der Spielstand
 hat dieselben Felder und liegt im Speicher der Hülle unter `local.vectorwings` (MatGame docs/PROTOCOL.md „Offline in the page“). Wer `VectorWingsLocal` ändert, ändert `local.js` mit.

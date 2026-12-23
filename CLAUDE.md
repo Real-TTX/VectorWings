@@ -57,8 +57,9 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
   rise only with a hub change old apps cannot follow (docs/PROTOCOL.md).
 - **Docker:** one Dockerfile, compose files for release/dev/local, no `${VARIABLES}`, no `.env`, always a stack (`name:`).
 - **C#:** Microsoft conventions, readable names, flat code. Results go to schema `vectorwings` (tables `Match`, `PilotResult`; columns are added with `ADD COLUMN IF NOT EXISTS`).
-- **Offline rule:** `VectorWings.Local` and `net/local.js` answer every hub method and API call with the online shapes. `Pause` exists only there: alone with the crew the
-  pause menu stops the flight, online the room goes on for everybody.
+- **Offline rule:** `VectorWings.Local` and `net/local.js` answer every hub method and API call with the online shapes. The pause menu stops the flight for a pilot alone
+  with the crew, online too (`Room.Pause`); a squadron flies on.
+- **Music and voices are our own**, like the names and the art: no melody, line or voice of another game. All sound is made in code, there are no audio files.
 - Texts in the game are German.
 
 ## Map
@@ -98,7 +99,13 @@ src/client               the browser part (bundled):
   worlds/                themes, common (chunk streaming, terrain strips, trees), shores (canyon, waterfalls and lake settlements), river, desert, orbit, city, frost, tempest, caldera, arena
   bosses/                base (parts, armour, scheduling), finish (paint, edge lighting, hit and damage feedback), carapace (bevels and rings), signal (shared phase cues),
                          warden and river-armor (river), borer (desert), frigate (orbit), arachnid (city), icebreaker (frost), stormray (tempest), conductor (caldera)
-  convoy.js (evacuation ferries), hud.js (nameOf: a pilot without a callsign goes by the name of his avatar, everywhere), crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), audio.js menu-scene.js net/loopback.js
+  convoy.js (evacuation ferries), hud.js (nameOf: a pilot without a callsign goes by the name of his avatar, everywhere), crew-hud.js (animated portraits, shield damage and repair), input.js touch.js (floating or fixed stick, independent contacts), menu-scene.js net/loopback.js
+  audio.js               volumes, limiter, effects with their place left and right, speak() (the music steps back), music('stage'|'boss', key), mood()
+  audio/                 instruments.js (15 sampled instruments and the drums, rendered in code), score.js (chords, patterns and tunes → notes), songs.js (all music: a piece per
+                         world, arenas, warning, three boss themes, menu, chart, films), player.js (sequencer; layers `heat` = many enemies, `danger` = empty shield, `pull` = tempo
+                         of the last boss phase), voice.js (the pilots mumble the text of their line: rhythm, vowels and kind of consonant), effects.js
+                         `node scripts/listen.mjs` renders everything to artifacts/listen/*.wav with the real player; look at its table after a change (level, peaks, tuning)
+  game/chatter.js        what the squadron says about hits, rescues, series and the boss; Watcher reads the flight, Chatter picks speaker and line (never twice in a row)
   net/connection.js      from the SDK's connect() to the transport: guest sign-in, hub or offline game (also for an app that is too old), when the app looks for the master
                          again, when the pilot file goes along, whether the master has forgotten the device. boot(), reach() and take() in main.js follow it; the line at
                          the edge always says how it ended, a notice says that the connection broke

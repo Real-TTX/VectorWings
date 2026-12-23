@@ -1,5 +1,6 @@
 // The flight instruments (DOM over the canvas): pilot card, wing, score, boss bar, radio, reticles, title cards, radar.
-import { PilotCard, Portrait, expression, radioFrame } from './crew-hud.js';
+import { PilotCard, Portrait, expression } from './crew-hud.js';
+import { jaw, phrase } from './audio/voice.js';
 
 export const SLOT_CREW = ['mira', 'brakk', 'sola', 'pip'];
 export const CREW = {
@@ -22,7 +23,9 @@ export const nameOf = (pilot, slot) => {
 const $ = id => document.getElementById(id);
 
 export class Hud {
-    constructor() {
+    /** voice(speaker, text, mood) says a line and returns { syllables, duration } for the face. */
+    constructor(voice = null) {
+        this.voice = voice;
         this.root = $('hud');
         this.comms = [];
         this.commUntil = 0;
@@ -131,16 +134,26 @@ export class Hud {
         this.set('hud-timer', !text, 'hidden');
     }
 
-    /** Radio message (speaker key from CREW). Messages queue; each stays ~3.6 s. */
-    comm(speaker, text, priority = false) {
-        if (priority) this.comms.unshift([speaker, text]);
-        else if (this.comms.length < 4) this.comms.push([speaker, text]);
+    /**
+     * Radio message (speaker key from CREW). level 0: chatter, only when the radio is free. 1: waits its turn. 2: now, whoever talks stops and what waited behind him
+     * is no longer news. true and false are 2 and 1.
+     */
+    comm(speaker, text, level = 1, mood = 'calm') {
+        level = Number(level === true ? 2 : level);
+        const line = { speaker, text, level, mood };
+        if (level === 0) { if (!this.speaker && !this.comms.length) this.comms.push(line); }
+        else if (level === 2) {
+            this.comms = this.comms.filter(waiting => waiting.level === 2);
+            this.comms.push(line);
+            if (this.speaker && this.level < 2) this.commUntil = 0;
+        } else if (this.comms.length < 4) this.comms.push(line);
     }
 
     updateComm(now) {
         const box = $('comm');
         if (now < this.commUntil) {
-            this.talk = radioFrame(now - this.commStart, this.speechLength);
+            const elapsed = now - this.commStart;
+            this.talk = elapsed > this.speech.duration ? -1 : Math.round(5 * jaw(this.speech.syllables, elapsed));
             const slot = Math.max(0, SLOT_CREW.indexOf(this.speaker));
             const frame = expression(now, slot, Infinity, 0, false, false, this.talk, 0, 0, 0);
             this.radioPortrait.pose(this.speaker, frame);
@@ -151,12 +164,13 @@ export class Hud {
             if (this.speaker) { box.hidden = true; this.speaker = null; }
             return;
         }
-        const [speaker, text] = next;
+        const { speaker, text, level, mood } = next;
         box.hidden = false;
         this.speaker = Object.hasOwn(CREW, speaker) ? speaker : 'mira';
+        this.level = level;
         this.talk = 0;
         this.commStart = now;
-        this.speechLength = Math.max(1.35, text.length * .045);
+        this.speech = this.voice?.(this.speaker, text, mood) ?? phrase(this.speaker, text, { mood });
         this.radioPortrait.pose(this.speaker, 18);
         $('comm-name').textContent = CREW[this.speaker].name;
         const line = $('comm-text');
@@ -170,7 +184,7 @@ export class Hud {
         box.classList.remove('pop');
         void box.offsetWidth;
         box.classList.add('pop');
-        this.commUntil = now + Math.max(2.8, text.length * .055);
+        this.commUntil = now + Math.max(2.2, this.speech.duration + .55, text.length * .05);
     }
 
     /** Big title card in the middle: style 'mission' | 'warning' | 'clear' | 'fail' | 'count'. */

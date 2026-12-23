@@ -26,12 +26,6 @@ export function expression(time, slot, eventAge, change, down, low, talk, bank, 
     return clamp(4 + Math.round(gaze - Math.sin(bank) * 4.8), 0, 8);
 }
 
-export function radioFrame(elapsed, duration) {
-    if (elapsed < 0 || elapsed > duration) return -1;
-    const wave = Math.abs(Math.sin(elapsed * 15) * (.76 + .24 * Math.sin(elapsed * 23)));
-    return Math.round(5 * wave * Math.min(1, (duration - elapsed) * 6));
-}
-
 export class Portrait {
     constructor(el) {
         this.el = el;

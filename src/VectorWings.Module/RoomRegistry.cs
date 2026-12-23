@@ -83,6 +83,11 @@ public sealed class RoomRegistry
         }
     }
 
+    public bool Pause(string connection, bool on)
+    {
+        lock (gate) return connections.GetValueOrDefault(connection)?.Pause(connection, on) ?? false;
+    }
+
     public void Report(string connection, Report? report)
     {
         lock (gate) connections.GetValueOrDefault(connection)?.Report(connection, report);

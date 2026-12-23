@@ -375,6 +375,28 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void APilotAloneMayStopTheMatchAndASquadronMayNot()
+    {
+        var room = Campaign();
+        Assert.False(room.Pause("a", true));
+        room.Start("a");
+        Until(room, 3);
+        Assert.False(room.Pause("stranger", true));
+        Assert.True(room.Pause("a", true));
+        var stopped = room.Time;
+        for (var i = 0; i < 40; i++) room.Advance();
+        Assert.Equal(stopped, room.Time);
+        Assert.False(room.Pause("a", false));
+        room.Advance();
+        Assert.True(room.Time > stopped);
+        // whoever joins finds a match that goes on, and from then on nobody stops it
+        Assert.True(room.Pause("a", true));
+        room.Join(2, "Pilot b", "b", 0);
+        Assert.False(room.Paused);
+        Assert.False(room.Pause("a", true));
+    }
+
+    [Fact]
     public async Task OfflineThePauseMenuStopsTheFlight()
     {
         await using var local = new VectorWingsLocal();

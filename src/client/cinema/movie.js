@@ -9,6 +9,7 @@ import { Bridge } from './bridge.js';
 import { Space } from './space.js';
 import { Projection } from './projection.js';
 import { FILMS } from './script.js';
+import { jaw } from '../audio/voice.js';
 
 const $ = id => document.getElementById(id);
 const { min, max, sin, cos, PI } = Math;
@@ -27,22 +28,6 @@ const theme = {
     hemi: { sky: '#b5c8ff', ground: '#493b6b', intensity: .75 },
     fog: { color: '#070c1e', density: 0 }, contrast: 1.08
 };
-
-// The consonants are silent. Punctuation adds a breath to the same timing
-// track that drives the jaw, the head accents and the synthesized syllables.
-function speech(shot) {
-    if (!shot.speaker) return [];
-    const sounds = shot.line.toLowerCase().replaceAll('ä','e').replaceAll('ö','o').replaceAll('ü','u')
-        .match(/[aeiou]+|[.,?!…]+/g) ?? [];
-    const beats = [];
-    let count = 0;
-    for (const token of sounds) {
-        if (/[aeiou]/.test(token)) beats.push({ vowel: token[0], at: count });
-        count += token === '…' ? 2 : 1;
-    }
-    const step = (shot.seconds - .54) / count;
-    return beats.map(({vowel, at}) => ({ vowel, at: .26 + step*at, length: min(.21,step) }));
-}
 
 export class Movie {
     constructor(stage, audio, index, design) {
@@ -95,8 +80,11 @@ export class Movie {
 
     cut(shot) {
         this.shot = shot;
-        this.beats = speech(shot);
-        this.nextBeat = this.railHits = 0;
+        // the voice fills the shot but for a breath at both ends, and its syllables move the jaw
+        this.audio.hush();
+        this.syllables = shot.speaker && shot.line
+            ? this.audio.speak(shot.speaker, shot.line, { seconds: Math.min(shot.seconds - .54, shot.line.length * .085), radio: shot.speaker === 'echo' || shot.speaker === 'nico', delay: .26 }).syllables : [];
+        this.railHits = 0;
         if (shot.cue && shot.cue !== 'rails') this.audio.play(shot.cue, .65);
         $('film-caption').hidden = !shot.line;
         $('film-title').hidden = !!shot.line;
@@ -119,13 +107,7 @@ export class Movie {
             this.audio.play('ping', .6);
             this.railHits++;
         }
-        let talk = 0;
-        while (this.beats[this.nextBeat]?.at <= s) {
-            const beat = this.beats[this.nextBeat++];
-            if (s - beat.at < .11) this.audio.syllable(speaker, beat.vowel);
-        }
-        const beat = this.beats[this.nextBeat-1];
-        if (beat) talk = sin(PI*clamp((s - beat.at) / beat.length)) * (.78 + .22*cos(this.nextBeat*3));
+        const talk = jaw(this.syllables, s - .26);
 
         const outside = this.space.frame(camera, u, t);
         this.bridge.root.setEnabled(!outside);
@@ -213,6 +195,7 @@ export class Movie {
     }
 
     dispose() {
+        this.audio.hush();
         if (this.paused) this.pause(false);
         this.space.dispose();
         this.crew.forEach(m => m.pilot.dispose());

@@ -46,6 +46,8 @@ public sealed class Room
     public string State { get; private set; } = "Lobby";
     public double Time { get; private set; }
     public MatchResult? Result { get; private set; }
+    /// <summary>The pause menu of a pilot alone with the crew: the match stands still until he goes on or somebody joins.</summary>
+    public bool Paused { get; private set; }
     public int Humans => pilots.Count(p => p.Connection is not null);
     public int Leader => pilots.Where(p => p.Connection is not null).OrderBy(p => p.Slot).FirstOrDefault()?.Slot ?? -1;
     public int Driver => Leader;
@@ -96,6 +98,7 @@ public sealed class Room
             }
         }
         pilot.Connection = connection;
+        Paused = false;
         if (avatar is not null) pilot.Avatar = avatar;
         if (State == "Lobby") SetShip(pilot, ship);
         return pilot.Slot;
@@ -400,9 +403,12 @@ public sealed class Room
 
     // ─── Clock ──────────────────────────────────────────────────────────────────────
 
+    /// <summary>Stops or continues the match. Only for a pilot alone with the crew; returns whether it stands still now.</summary>
+    public bool Pause(string connection, bool on) => Paused = on && State == "Playing" && Humans == 1 && Seat(connection) >= 0;
+
     public void Advance()
     {
-        if (State != "Playing") return;
+        if (State != "Playing" || Paused) return;
         ticks++;
         Time = ticks * Step;
         foreach (var pilot in pilots)
