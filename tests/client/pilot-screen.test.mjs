@@ -146,7 +146,7 @@ test('deleting the account: a question first, then the pilot flies on as a guest
     const app = game({ account: { name: 'Fuchs', isGuest: false }, deleteAccount: async () => { deleted++; } });
     app.change = async () => { app.session.account = { name: 'Pilot', isGuest: true }; };
     element('account-delete').onclick();
-    assert.deepEqual([deleted, buttons()], [0, ['account-erase', 'account-cancel']]);
+    assert.deepEqual([deleted, buttons(), app.nav.current], [0, ['account-erase', 'account-cancel'], element('account-cancel')]);
     element('account-cancel').onclick();
     assert.deepEqual(buttons(), ['account-logout', 'account-delete']);
     element('account-delete').onclick();

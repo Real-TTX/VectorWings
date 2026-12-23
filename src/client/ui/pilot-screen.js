@@ -18,7 +18,11 @@ export class PilotScreen {
         $('account-confirm').onclick = $('link').onclick = () => this.link();
         $('account-cancel').onclick = () => this.cancel();
         $('account-logout').onclick = () => app.task(() => this.logout());
-        $('account-delete').onclick = () => this.begin('delete');
+        $('account-delete').onclick = () => {
+            this.begin('delete');
+            // the cursor never waits on what cannot be undone
+            app.nav.focus($('account-cancel'), false);
+        };
         $('account-erase').onclick = () => app.task(() => this.erase());
         $('reconnect').onclick = () => app.attempt(() => this.reconnect());
         $('login').onclick = () => { location.href = '/Account/Login?returnUrl=%2Fvectorwings%2F'; };
