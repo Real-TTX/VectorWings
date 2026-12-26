@@ -1206,7 +1206,8 @@ class App {
 
 const app = new App();
 if (params.has('preview')) {
-    $('network').textContent = 'VORSCHAU';
+    // (the pictures of the App Store show the game without the word)
+    $('network').textContent = params.has('store') ? '' : 'VORSCHAU';
     const screen = params.get('preview');
     if (screen === '1') app.preview();
     else if (screen === 'film') {
