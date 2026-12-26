@@ -57,7 +57,8 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
 ## Rules (from the owner's guidelines — keep them)
 
 - **Git:** branches `main` (release) and `dev` (nightly). Commits only under the owner's name; **no Co-Authored-By or other contributor lines**, no generated-by lines in PRs.
-- **Versions:** `0.3.<build>-<date>` / `nightly-<build>-<date>` / `local-<date>` (`Directory.Build.props`, CI). `VectorWingsModule.Protocol` and the min client
+- **Versions:** `0.3.<build>-<date>` / `nightly-<build>-<date>` / `local-<date>` (`Directory.Build.props`, CI). The iOS app has its own: `MARKETING_VERSION`, 1.0 like the draft
+  in App Store Connect (Apple wants both to be the same). `VectorWingsModule.Protocol` and the min client
   rise only with a hub change old apps cannot follow (docs/PROTOCOL.md).
 - **Docker:** one Dockerfile, compose files for release/dev/local, no `${VARIABLES}`, no `.env`, always a stack (`name:`).
 - **C#:** Microsoft conventions, readable names, flat code. Results go to schema `vectorwings` (tables `Match`, `PilotResult`; columns are added with `ADD COLUMN IF NOT EXISTS`).
