@@ -3,10 +3,11 @@
 // The game speaks German only, so there is one language.
 
 export const common = {
-  copyright: '2026 Matthias Schmoldt',
+  bundle: 'info.schmoldt.vectorwings', copyright: '2026 Matthias Schmoldt', colors: ['#2b4fb8', '#12235f', '#070c1c'],
   // pages of the maker on matthix.de
   urls: { support: 'https://matthix.de/vectorwings', marketing: 'https://matthix.de/vectorwings', privacy: 'https://matthix.de/vectorwings-datenschutz' },
-  categories: ['Spiele: Action', 'Spiele: Abenteuer'],
+  // Spiele: Action, Abenteuer
+  categories: { primaryCategory: 'GAMES', primarySubcategoryOne: 'GAMES_ACTION', primarySubcategoryTwo: 'GAMES_ADVENTURE' },
   // Apple's questionnaire: cartoon or fantasy violence (ships and machines explode, nobody is hurt visibly). No chat, no web access, no purchases, no gambling.
   // Players see the call signs of others, which they choose themselves: that is content of users (App Review 1.2).
   age: 'Zeichentrick- oder Fantasygewalt: selten/schwach',
@@ -67,6 +68,8 @@ OHNE UMWEGE
     ['map', 'Folge dem Signal', 'Von Kaskade bis Vesper'],
     ['hangar', 'Drei Schiffe', 'Lanze, Sperber und Bastion'],
   ],
+  // which picture of the short series of a flight (ios/UITests/StoreScreenshotTests): looked at and chosen by hand
+  picks: { iphone: { flight: 4, boss: 4, radio: 6, arena: 1 }, ipad: { flight: 3, boss: 1, radio: 4, arena: 2 } },
 };
 
 const limits = { name: 30, subtitle: 30, promotional: 170, keywords: 100, description: 4000 };
@@ -79,7 +82,8 @@ export function check() {
   return problems;
 }
 
-if (process.argv[1]?.endsWith('texts.mjs')) {
+if (process.argv[2] === 'json' && process.argv[1]?.endsWith('texts.mjs')) console.log(JSON.stringify({ common, texts: { de: texts } }));
+else if (process.argv[1]?.endsWith('texts.mjs')) {
   for (const field of Object.keys(limits)) console.log(`--- ${field} (${[...texts[field]].length}/${limits[field]})\n${texts[field]}`);
   console.log(`--- review notes\n${common.reviewNotes}`);
   const problems = check();

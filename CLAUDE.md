@@ -49,11 +49,16 @@ admin `/Admin/VectorWings`), as its own image (port 2776), in the Windows app (M
   `build/screenshots` back – look at them. `run` prints the page's errors; `MATGAME_QUERY=preview=1&mission=0` opens a preview in debug builds.
   The icon is `branding/icon-bleed.svg` at 1024 px, RGB without alpha (`ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`). TestFlight as for the
   Mat apps (MatDoMobile docs/RELEASE.md: one upload at a time on the Mac; the app must exist in App Store Connect first).
+- App Store: texts, pictures and the notes for App Review stand in App Store Connect as a draft of 1.0; submitting is a step of its own, on the word of the owner. Pictures:
+  `ios/scripts/store-shots.sh build` and `shoot` on the Mac (`UITests/StoreScreenshotTests`: a short series per flight, `?store` leaves the word VORSCHAU out of a preview), the
+  raw pictures into `ios/build/store`, look at them, choose one of each series in `store/texts.mjs` (`picks`), `node store/render.mjs`, then
+  `STORE_REPO=<checkout> bash Development/Tools/DemoServers/asc-draft.sh vectorwings texts,review,pictures`. German only, no account needed.
 
 ## Rules (from the owner's guidelines — keep them)
 
 - **Git:** branches `main` (release) and `dev` (nightly). Commits only under the owner's name; **no Co-Authored-By or other contributor lines**, no generated-by lines in PRs.
-- **Versions:** `0.3.<build>-<date>` / `nightly-<build>-<date>` / `local-<date>` (`Directory.Build.props`, CI). `VectorWingsModule.Protocol` and the min client
+- **Versions:** `0.3.<build>-<date>` / `nightly-<build>-<date>` / `local-<date>` (`Directory.Build.props`, CI). The iOS app has its own: `MARKETING_VERSION`, 1.0 like the draft
+  in App Store Connect (Apple wants both to be the same). `VectorWingsModule.Protocol` and the min client
   rise only with a hub change old apps cannot follow (docs/PROTOCOL.md).
 - **Docker:** one Dockerfile, compose files for release/dev/local, no `${VARIABLES}`, no `.env`, always a stack (`name:`).
 - **C#:** Microsoft conventions, readable names, flat code. Results go to schema `vectorwings` (tables `Match`, `PilotResult`; columns are added with `ADD COLUMN IF NOT EXISTS`).
@@ -114,7 +119,7 @@ src/client               the browser part (bundled):
 src/VectorWings.Module/wwwroot   index.html, flight.css, navigation.css (formation and campaign chart), instruments.css, touch.css, cinema.css, img (mark, cover, title art, crew portraits, nebula, mission stills), vendor (bundle), matgame (SDK copy)
 tests/VectorWings.Tests  RoomTests
 ios/                     the iOS app: project.yml (XcodeGen), App/VectorWingsApp.swift (MatGameView), Resources (icon), UITests (FlightTests, AccountTests), scripts (mac.sh, build.sh, testflight.sh, check-release.sh)
-store/texts.mjs          the texts for the App Store, checked against Apple's limits (`node store/texts.mjs`)
+store/                   the App Store: texts.mjs (texts, notes for App Review, which picture of a series; checked against Apple's limits with `node store/texts.mjs`), render.mjs (headings above the pictures → store/shots)
 branding/                icon.svg (the mark), icon-bleed.svg (the iOS icon)
 docs/PROTOCOL.md         hub, reports, frames, who decides what, offline
 ```
